@@ -9,3 +9,7 @@
 .DS_Store
 
 # Manifest.toml is intentionally tracked for reproducible environments.
+
+# Generated evidence artifacts (plots / GIFs)
+/evidence/
+experiments/evidence/
