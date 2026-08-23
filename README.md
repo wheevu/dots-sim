@@ -119,11 +119,11 @@ The evidence package is in: `experiments/the_bastards_evolved.jl` renders fitnes
 
 ## M1 — the dots discover ecology
 
-Turn predation on and run it long enough and the population can split. Some dots keep grazing food; some bloodlines learn that other dots are food. `experiments/the_dots_discover_ecology.jl` tracks kills, food eaten, survivors, the predator fraction, and per-lineage diet across 600 generations:
+Turn predation on and the dots discover that some dots are food. `experiments/the_dots_discover_ecology.jl` tracks kills, food eaten, survivors, the predator fraction, and per-lineage diet across 600 generations:
 
 ![ecology: kills, predators, and lineage diet](experiments/evidence/ecology.png)
 
-The dashed line is the generation where a lineage's diet became mostly meat. Evolution did not make every number go up. It built carnivores.
+The dashed line marks the generation a lineage's diet tipped mostly to meat. What actually evolves is a violent equilibrium: across runs the population settles into a band where most survivors are predators and the kill count stays high, generation after generation. It is not the clean cowards-vs-bastards split the M1 sketch promised. The reason is structural and honest: grazing food is a free lunch, so even a killer keeps eating plants, which caps any lineage's meat fraction near 0.5, and the predation pressure is strong enough to wipe out rather than coexist with pure grazers. A real niche split would need a harder constraint (carnivores unable to graze, or much scarcer food), which is M1.5, not M1. Evolution did not make every number go up. It built a permanent war.
 
 ## Structure
 

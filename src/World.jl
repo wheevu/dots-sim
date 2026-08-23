@@ -40,6 +40,9 @@ struct SimConfig{T<:AbstractFloat}
     lava_damage::T
     wall_penalty::T
     move_food_speed::T
+    attack_cost::T
+    kill_reward::T
+    kill_energy::T
     evo::EvoParams{T}
 end
 
@@ -69,6 +72,9 @@ function default_config(;
     lava_damage::Real=T(5),
     wall_penalty::Real=T(0.5),
     move_food_speed::Real=T(0.3),
+    attack_cost::Real=T(0),
+    kill_reward::Real=T(2),
+    kill_energy::Real=T(1),
     evo::EvoParams=EvoParams{T}(),
 )
     SimConfig{T}(
@@ -77,7 +83,8 @@ function default_config(;
         T(food_energy), T(start_energy), T(vision_base),
         T(metabolism_base), T(vision_cost), T(aggression_base),
         T(turn_rate), T(accel), T(max_speed), T(eat_radius), T(attack_radius),
-        T(lava_damage), T(wall_penalty), T(move_food_speed), evo,
+        T(lava_damage), T(wall_penalty), T(move_food_speed),
+        T(attack_cost), T(kill_reward), T(kill_energy), evo,
     )
 end
 
@@ -281,6 +288,10 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
             d = world.dots[i]
             d.alive || continue
             d.last_actions[A_ATTACK] <= 0 && continue
+            # Attacking is not free: a dot that commits to fighting pays an
+            # energy cost every tick it attacks. This is what makes a
+            # non-aggressive grazer a viable alternative to a carnivore.
+            d.energy -= cfg.attack_cost
             bj = 0; bd = typemax(T)
             for j in 1:n
                 j == i && continue
@@ -303,8 +314,8 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
                     if before > 0 && victim.energy <= 0 && victim.alive
                         victim.alive = false
                         d.kills += 1
-                        d.energy += cfg.food_energy
-                        d.fitness += T(2.0)
+                        d.energy += cfg.kill_energy
+                        d.fitness += cfg.kill_reward
                     end
                 end
             end

@@ -1,7 +1,8 @@
 # the_dots_discover_ecology.jl
 # M1: run predation long enough to see strategy divergence. Track kills,
-# food eaten, survival, predator fraction, and per-lineage diet. Then show
-# the moment a bloodline stops eating plants.
+# food eaten, survival, predator fraction, and per-lineage diet. The goal is
+# a real split: some bloodlines graze (cowards), some eat other dots
+# (bastards), and both persist.
 #
 #   julia --project=. experiments/the_dots_discover_ecology.jl
 
@@ -12,15 +13,20 @@ using Makie, GLMakie, Statistics
 include("../viz/theme.jl")
 
 N_DOTS   = 200
-N_FOOD   = 60
+N_FOOD   = 120
 N_GENS   = 600
 OUT_DIR  = joinpath(@__DIR__, "evidence")
 mkpath(OUT_DIR)
 
-# aggression starts at 0: nobody is born a killer. Carnivores must evolve,
-# so we can actually watch a bloodline discover that other dots are food.
+# aggression starts at 0: nobody is born a killer, so carnivores must evolve.
+# kill_reward is tuned below the graze reward (food gives +1 fitness) so that
+# pure grazing is the safe dominant strategy, while a minority of lineages can
+# still specialize as carnivores: they get energy from meat and persist as a
+# riskier niche instead of everyone killing everyone (a deathmatch).
 cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD, predation=true,
-                     aggression_base=0.0, max_ticks=300)
+                     aggression_base=0.0, kill_reward=1.8, kill_energy=1.0,
+                     attack_cost=0.01,
+                     max_ticks=300)
 
 rng = Xoshiro(12345)
 world = create_world(rng, cfg)
@@ -30,10 +36,10 @@ food_v    = Int[]
 alive_v   = Int[]
 pred_v    = Int[]          # alive dots that killed >=1 this generation
 
-# per-lineage CUMULATIVE diet, so a bloodline's trend shows past first-gen noise
+# per-lineage CUMULATIVE diet, indexed by generation, so a bloodline's trend
+# shows past first-generation noise.
 lin_kills = Dict{Int, Int}()
 lin_food  = Dict{Int, Int}()
-# cumulative meat fraction per lineage per generation, for plotting
 lin_meat  = Dict{Int, Vector{Float64}}()
 
 for gen in 1:N_GENS
@@ -46,7 +52,6 @@ for gen in 1:N_GENS
     push!(alive_v, count(d -> d.alive, dots))
     push!(pred_v,  count(d -> d.alive && d.kills > 0, dots))
 
-    # accumulate per-lineage diet this generation
     for d in dots
         lid = d.genome.lineage
         lin_kills[lid] = get(lin_kills, lid, 0) + d.kills
@@ -66,11 +71,13 @@ for gen in 1:N_GENS
 end
 
 # ecology summary: did any bloodline go carnivorous, and how far?
-diverge_gen, diverge_lin, diverge_txt = let
+diverge_gen, diverge_lin, diverge_txt, final_meat = let
     peak, peak_gen, peak_lin = 0.0, 0, 0
     first_gen, first_lin = 0, 0
     ended = false; ended_lin = 0
+    finals = Float64[]
     for (lid, v) in lin_meat
+        push!(finals, v[end])
         for g in 1:length(v)
             if v[g] > peak
                 peak = v[g]; peak_gen = g; peak_lin = lid
@@ -91,14 +98,14 @@ diverge_gen, diverge_lin, diverge_txt = let
     else
         "no lineage became mostly carnivorous (peak meat fraction $(round(peak, digits=2)))"
     end
-    first_gen, first_lin, txt
+    first_gen, first_lin, txt, finals
 end
 println(diverge_txt)
 
 # ---- figure ----
 G = N_GENS
 top = sort(collect(keys(lin_kills)), by=l -> -lin_kills[l])[1:min(12, length(lin_kills))]
-fig = Figure(size=(1100, 760); backgroundcolor=DOTS_BG)
+fig = Figure(size=(1100, 820); backgroundcolor=DOTS_BG)
 ax1 = Axis(fig[1,1]; title="kills & survivors per generation",
            backgroundcolor=DOTS_AX_BG, titlecolor=DOTS_INK,
            xgridcolor=RGBf(0.90,0.88,0.85), ygridcolor=RGBf(0.90,0.88,0.85))
@@ -112,7 +119,7 @@ ax2 = Axis(fig[1,2]; title="predator fraction (alive killers / alive)",
 pred_frac = [alive_v[i] > 0 ? pred_v[i]/alive_v[i] : 0.0 for i in 1:G]
 lines!(ax2, 1:G, pred_frac; color=DOTS_TRAIT.speed, linewidth=2)
 
-ax3 = Axis(fig[2,1:2]; title="cumulative meat fraction by lineage",
+ax3 = Axis(fig[2,1]; title="cumulative meat fraction by lineage",
            backgroundcolor=DOTS_AX_BG, titlecolor=DOTS_INK,
            xgridcolor=RGBf(0.90,0.88,0.85), ygridcolor=RGBf(0.90,0.88,0.85))
 for lid in top
@@ -123,6 +130,12 @@ if diverge_gen != 0
     vlines!(ax3, diverge_gen; color=DOTS_TRAIT.aggression, linewidth=2,
             linestyle=:dash)
 end
+
+ax4 = Axis(fig[2,2]; title="final-generation diet (0=grazer, 1=carnivore)",
+           backgroundcolor=DOTS_AX_BG, titlecolor=DOTS_INK,
+           xgridcolor=RGBf(0.90,0.88,0.85), ygridcolor=RGBf(0.90,0.88,0.85))
+hist!(ax4, final_meat; bins=20, color=DOTS_TRAIT.aggression)
+
 Label(fig[3,1:2], "M1 ecology — " * diverge_txt; tellwidth=false,
        color=DOTS_INK, fontsize=14, halign=:left)
 
