@@ -97,7 +97,9 @@ Best and average fitness climb, because selection has nothing else to optimize:
 
 ![fitness over generations](experiments/evidence/fitness.png)
 
-And the population's bodies change. These are the trait distributions of generation 1 (faint) overlaid on generation 200 (solid), for speed, vision, metabolism, and aggression:
+And the population's bodies change. These are the trait distributions of generation 1 (faint) overlaid on generation 200 (solid), for speed, vision, metabolism, and aggression.
+
+In this food-only world aggression has no useful phenotype, so its spread is neutral drift rather than selection. Speed, vision, and metabolism are under real selection pressure, which is exactly why their distributions move and aggression's mostly doesn't.
 
 ![trait distributions: gen 1 vs gen 200](experiments/evidence/traits.png)
 

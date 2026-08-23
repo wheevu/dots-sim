@@ -54,9 +54,11 @@ begin
     axs = Axis[]
     for (k, sym) in enumerate(syms)
         (i, j) = layout[k]
+        sub = sym == :aggression ? "← neutral drift" : "← selected"
         push!(axs, Axis(fig[i, j];
-                        title=String(sym), xlabel="trait value",
+                        title=String(sym), subtitle=sub, xlabel="trait value",
                         backgroundcolor=DOTS_AX_BG, titlecolor=DOTS_INK,
+                        subtitlecolor=DOTS_INK, subtitlesize=12,
                         xgridcolor=RGBf(0.90,0.88,0.85),
                         ygridcolor=RGBf(0.90,0.88,0.85)))
         hist!(axs[k], getfield(t1, sym); bins=18, color=DOTS_TRAIT[sym],
