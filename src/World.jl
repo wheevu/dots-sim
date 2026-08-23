@@ -30,6 +30,7 @@ struct SimConfig{T<:AbstractFloat}
     start_energy::T
     vision_base::T
     metabolism_base::T
+    vision_cost::T
     aggression_base::T
     turn_rate::T
     accel::T
@@ -56,8 +57,9 @@ function default_config(;
     height::Real=T(20),
     food_energy::Real=T(1),
     start_energy::Real=T(8),
-    vision_base::Real=T(20),
+    vision_base::Real=T(8),
     metabolism_base::Real=T(0.5),
+    vision_cost::Real=T(0.1),
     aggression_base::Real=T(0),
     turn_rate::Real=T(3),
     accel::Real=T(0.5),
@@ -73,7 +75,7 @@ function default_config(;
         n_dots, n_food, moving_food, lava, predation, sexual, signals,
         max_ticks, T(0.05), T(width), T(height),
         T(food_energy), T(start_energy), T(vision_base),
-        T(metabolism_base), T(aggression_base),
+        T(metabolism_base), T(vision_cost), T(aggression_base),
         T(turn_rate), T(accel), T(max_speed), T(eat_radius), T(attack_radius),
         T(lava_damage), T(wall_penalty), T(move_food_speed), evo,
     )
@@ -207,8 +209,10 @@ function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
         dot.energy -= cfg.wall_penalty
         dot.fitness -= cfg.wall_penalty
     end
-    # idle energy burn scales with metabolism (the cost side of the tradeoff)
-    dot.energy -= (cfg.metabolism_base * m + T(0.02) * accel_in) * cfg.dt
+    # idle energy burn: scales with metabolism AND with vision (sensors cost
+    # energy), so big-eyed dots pay a premium for seeing further.
+    dot.energy -= (cfg.metabolism_base * m + cfg.vision_cost * dot.genome.vision
+                   + T(0.02) * accel_in) * cfg.dt
     if cfg.signals
         dot.signal = actions[A_SIGNAL]
     end

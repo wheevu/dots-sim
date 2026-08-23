@@ -1,5 +1,9 @@
 # dots-sim
 
+![Julia](https://img.shields.io/badge/Julia-1.10%2B-9558B2?logo=julia&logoColor=white)
+![Tests](https://github.com/wheevu/dots-sim/actions/workflows/ci.yml/badge.svg)
+![status](https://img.shields.io/badge/status-M0%20complete-2ea44f)
+
 *Tiny neural networks evolve inside increasingly questionable environments.*
 
 I made stupid dots evolve brains. Then I gave them increasingly stupid problems.
@@ -44,9 +48,10 @@ repeat
 Genome traits are **multipliers around 1.0** (speed, vision, metabolism). The `SimConfig` holds the **physical baselines** (arena scale, idle burn rate, sensing radius). A newborn dot starts "average" and evolution perturbs the multipliers:
 
 ```
-effective_speed = config.max_speed   * genome.speed
-effective_vision = config.vision_base * genome.vision
+effective_speed = config.max_speed    * genome.speed
+effective_vision = config.vision_base  * genome.vision   # limited radius (default 8)
 idle_burn       = config.metabolism_base * genome.metabolism
+                 + config.vision_cost    * genome.vision
 ```
 
 Aggression is the exception: it is seeded per experiment (it is only meaningful once dots can attack), not as a neutral 1.0.
