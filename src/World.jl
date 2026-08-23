@@ -14,6 +14,12 @@ mutable struct LavaPatch{T}
     radius::T
 end
 
+mutable struct Corpse{T}
+    pos::SVector{2, T}
+    energy::T
+    active::Bool
+end
+
 struct SimConfig{T<:AbstractFloat}
     n_dots::Int
     n_food::Int
@@ -23,6 +29,7 @@ struct SimConfig{T<:AbstractFloat}
     sexual::Bool
     signals::Bool
     society::Bool
+    death::Bool
     max_ticks::Int
     dt::T
     width::T
@@ -49,6 +56,8 @@ struct SimConfig{T<:AbstractFloat}
     social_bonus_fit::T   # fitness per tick for mutual cooperation
     social_steal::T       # energy a defector takes from a cooperator it robs
     social_reward::T      # fitness a defector gains from a successful robbery
+    lifespan_base::T      # ticks a dot with longevity=1.0 can live (death exp.)
+    corpse_decay::T       # energy a corpse bleeds per tick (death exp.)
     evo::EvoParams{T}
 end
 
@@ -62,6 +71,7 @@ function default_config(;
     sexual::Bool=false,
     signals::Bool=false,
     society::Bool=false,
+    death::Bool=false,
     max_ticks::Int=300,
     width::Real=T(20),
     height::Real=T(20),
@@ -87,6 +97,8 @@ function default_config(;
     social_bonus_fit::Real=T(0.3),
     social_steal::Real=T(0.8),
     social_reward::Real=T(1.0),
+    lifespan_base::Real=T(300),
+    corpse_decay::Real=T(0.02),
     evo::EvoParams=EvoParams{T}(),
 )
     # Society implies signalling: dots must be able to broadcast and read
@@ -94,6 +106,7 @@ function default_config(;
     signals = signals || society
     SimConfig{T}(
         n_dots, n_food, moving_food, lava, predation, sexual, signals, society,
+        death,
         max_ticks, T(0.05), T(width), T(height),
         T(food_energy), T(start_energy), T(vision_base),
         T(metabolism_base), T(vision_cost), T(aggression_base),
@@ -101,7 +114,8 @@ function default_config(;
         T(lava_damage), T(wall_penalty), T(move_food_speed),
         T(attack_cost), T(kill_reward), T(kill_energy),
         T(social_radius), T(social_bonus), T(social_bonus_fit),
-        T(social_steal), T(social_reward), evo,
+        T(social_steal), T(social_reward),
+        T(lifespan_base), T(corpse_decay), evo,
     )
 end
 
@@ -111,6 +125,7 @@ mutable struct World{T<:AbstractFloat, IN, HID, OUT}
     dots::Vector{Dot{T, IN, HID, OUT}}
     food::Vector{Food{T}}
     lava::Vector{LavaPatch{T}}
+    corpses::Vector{Corpse{T}}
     rng::AbstractRNG
     config::SimConfig{T}
     generation::Int
@@ -142,8 +157,22 @@ function create_world(rng::AbstractRNG, config::SimConfig{T}) where {T}
             push!(lava, LavaPatch{T}(c, T(2.0)))
         end
     end
-    World{T, IN, HID, OUT}(config.width, config.height, dots, food, lava,
+    World{T, IN, HID, OUT}(config.width, config.height, dots, food, lava, Corpse{T}[],
                            rng, config, 1, 0, zero(T), zero(T))
+end
+
+# Effective lifespan in ticks. Longevity is a real tradeoff: a long-lived
+# body pays more upkeep every tick it is alive (see act!).
+lifespan_of(cfg::SimConfig{T}, d::Dot{T}) where {T} =
+    cfg.lifespan_base * d.genome.longevity
+
+# A dead dot leaves its body behind, holding whatever energy it had left.
+function drop_corpse!(world::World{T}, d::Dot{T}) where {T}
+    world.config.death || return
+    d.corpse_spawned && return
+    d.corpse_spawned = true
+    push!(world.corpses, Corpse{T}(d.pos, max(d.energy, zero(T)), true))
+    return
 end
 
 function nearest_food(world::World{T}, pos::SVector{2,T}, vision::T) where {T}
@@ -185,7 +214,26 @@ function sense(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
             ed = d; enemy_idx = j
         end
     end
-    if enemy_idx != 0
+    # Corpses occupy the same "nearest other thing" slot as living dots.
+    # A corpse broadcasts S_SIGNAL = -1, the universal smell of death, so
+    # evolution can eventually tell "alive idiot" from "free lunch".
+    corpse_idx = 0; cd = typemax(T)
+    if cfg.death
+        for (k, c) in enumerate(world.corpses)
+            c.active || continue
+            dd = norm(c.pos - dot.pos)
+            if dd < cd && dd <= vision
+                cd = dd; corpse_idx = k
+            end
+        end
+    end
+    if corpse_idx != 0 && cd < ed
+        rel = world.corpses[corpse_idx].pos - dot.pos
+        ang = atan(rel[2], rel[1]) - dot.heading
+        s[S_ENEMY_SIN] = sin(ang)
+        s[S_ENEMY_COS] = cos(ang)
+        s[S_SIGNAL]    = -one(T)
+    elseif enemy_idx != 0
         rel = pos_snap[enemy_idx] - dot.pos
         ang = atan(rel[2], rel[1]) - dot.heading
         s[S_ENEMY_SIN]  = sin(ang)
@@ -234,9 +282,12 @@ function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
         dot.fitness -= cfg.wall_penalty
     end
     # idle energy burn: scales with metabolism AND with vision (sensors cost
-    # energy), so big-eyed dots pay a premium for seeing further.
+    # energy), so big-eyed dots pay a premium for seeing further. In death
+    # mode, longevity has steep upkeep: a body built to last costs much more
+    # to run every tick. That is the tradeoff evolution bargains with.
+    upkeep = cfg.death ? (T(0.5) + T(0.5) * dot.genome.longevity) : one(T)
     dot.energy -= (cfg.metabolism_base * m + cfg.vision_cost * dot.genome.vision
-                   + T(0.02) * accel_in) * cfg.dt
+                   + T(0.02) * accel_in) * cfg.dt * upkeep
     if cfg.signals
         dot.signal = actions[A_SIGNAL]
     end
@@ -366,6 +417,36 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
         end
     end
 
+    # Scavenging: A_EAT near a corpse consumes the body instead. The dead
+    # are just food that does not run.
+    if cfg.death
+        for d in world.dots
+            (d.alive && d.last_actions[A_EAT] > 0) || continue
+            bi = 0; bd = typemax(T)
+            for (k, c) in enumerate(world.corpses)
+                c.active || continue
+                dd = norm(c.pos - d.pos)
+                if dd < bd && dd <= cfg.eat_radius
+                    bd = dd; bi = k
+                end
+            end
+            if bi != 0
+                c = world.corpses[bi]
+                c.active = false
+                eff = T(0.5) + T(0.5) * d.genome.metabolism
+                d.energy += c.energy * eff
+                d.fitness += cfg.food_energy
+                d.scavenged += 1
+            end
+        end
+        # and the dead rot: every tick a corpse bleeds energy until it is dust
+        for c in world.corpses
+            c.active || continue
+            c.energy -= cfg.corpse_decay
+            c.energy <= 0 && (c.active = false)
+        end
+    end
+
     if cfg.predation
         for i in 1:n
             d = world.dots[i]
@@ -396,6 +477,8 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
                     d.fitness += T(0.5) * d.genome.aggression
                     if before > 0 && victim.energy <= 0 && victim.alive
                         victim.alive = false
+                        victim.cause = 2
+                        drop_corpse!(world, victim)
                         d.kills += 1
                         d.energy += cfg.kill_energy
                         d.fitness += cfg.kill_reward
@@ -421,8 +504,15 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
 
     for d in world.dots
         d.age += 1
-        if d.energy <= 0
+        d.alive || continue
+        if cfg.death && d.age > lifespan_of(cfg, d)
             d.alive = false
+            d.cause = 3                       # old age: the body gave out
+            drop_corpse!(world, d)
+        elseif d.energy <= 0
+            d.alive = false
+            d.cause = 1                       # starved: the world gave out
+            drop_corpse!(world, d)
         end
     end
 

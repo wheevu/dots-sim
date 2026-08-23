@@ -59,7 +59,7 @@ include("World.jl")
 include("Evolution.jl")
 include("Simulation.jl")
 
-export Brain, Genome, Dot, World, Food, LavaPatch, SimConfig, EvoParams,
+export Brain, Genome, Dot, World, Food, LavaPatch, Corpse, SimConfig, EvoParams,
        think, mutate, crossover, random_brain, random_genome,
        make_dot, reset_dot!,
         create_world, step_world!, resolve_social!, sense, act!, nearest_food,

@@ -58,6 +58,21 @@ using Random, StaticArrays, LinearAlgebra
         @test world.generation == 11
     end
 
+    @testset "senescence kills on schedule" begin
+        cfg = default_config(; n_dots=40, n_food=40, death=true,
+                             lifespan_base=50, max_ticks=80)
+        rng = Xoshiro(21)
+        world = create_world(rng, cfg)
+        for t in 1:cfg.max_ticks
+            step_world!(world)
+        end
+        aged = count(d -> !d.alive && d.cause == 3, world.dots)
+        starved = count(d -> !d.alive && d.cause == 1, world.dots)
+        @test aged > 0                       # bodies gave out on schedule
+        @test all(d -> d.corpse_spawned == (!d.alive && d.cause != 0), world.dots)
+        @test length(world.corpses) == aged + starved   # every body remains
+    end
+
     # Deterministic society mechanics: place two dots, dictate their
     # actions, resolve one social step, check the ledger.
     function social_pair(rng; lineage_a=1, lineage_b=2)

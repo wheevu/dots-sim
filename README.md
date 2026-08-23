@@ -2,7 +2,7 @@
 
 ![Julia](https://img.shields.io/badge/Julia-1.10%2B-9558B2?logo=julia&logoColor=white)
 ![Tests](https://github.com/wheevu/dots-sim/actions/workflows/ci.yml/badge.svg)
-![status](https://img.shields.io/badge/status-M2%20complete-2ea44f)
+![status](https://img.shields.io/badge/status-M3%20complete-2ea44f)
 
 *Tiny neural networks evolve inside increasingly questionable environments.*
 
@@ -134,6 +134,16 @@ Turn signalling on in a food world and the dots invent politics. A dot cooperate
 Cooperation appears first and spreads fast (synergy is worth more than grazing). Then the liars arrive: dots that signal friendly and attack anyway, robbing the trusting. Without memory, a lone cooperator is always exploited and cooperation dies in generation one. So the dots carry a grudge: each dot keeps its own memory of the bloodlines it has met and refuses to cooperate with a lineage that cheated it before (the grudge itself is not inherited; newborns start naive). That individual memory of bloodlines is what lets cooperation survive the invasion. The end state is not utopia and not war: a stable, mixed ecology of cooperators, honest aggressors, and a persistent fraction of liars.
 
 How stable? `experiments/the_liars_wont_die.jl` pokes at the equilibrium directly: purge the liars, build a utopia of pure cooperators, inject 10% liars and watch them regrow across seeds; then do the reverse and watch cooperation survive a liar dystopia. The mixture returns in both directions. Deceit is not a phase the dots grew out of; it is part of the equilibrium. Somewhere around generation 14,000, the dots may learn to lie.
+
+## M3 — the dots discover death
+
+They age, they die, their bodies remain. Then somebody realizes the bodies are food. `experiments/the_dots_discover_death.jl` gives every dot an evolvable `longevity` gene with real upkeep (a body built to last costs more to run every tick), retires dots that outlive it, leaves the body behind holding whatever energy was left, and lets bodies rot. No new brain outputs were needed: a corpse just broadcasts `S_SIGNAL = -1`, the universal smell of death, and evolution has to decide whether that means flee or lunch.
+
+![death: causes of death, evolved lifespan, the corpse economy, age distribution](experiments/evidence/death.png)
+
+The arc: early generations die on schedule in droves and somebody discovers the dead are edible, with a brief feast era while corpses are everywhere. Then evolution notices that not dying is worth paying upkeep for. The mean longevity gene climbs from its starting 1.0 toward ~1.7, most dots now outlive the horizon, the corpse supply dries up, and scavenging settles into a lean permanent niche fed by the few who still starve. Evolution did not abolish death. It rationed it.
+
+Still ahead: M3.5, cannibalism - predators who learn that prey is a renewable resource they can farm with violence.
 
 ## Structure
 

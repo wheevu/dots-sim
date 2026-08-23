@@ -15,6 +15,9 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
     food_eaten::Int
     kills::Int
     wall_hits::Int
+    scavenged::Int       # corpses eaten (death experiment)
+    cause::Int           # 0 alive, 1 starved, 2 killed, 3 old age
+    corpse_spawned::Bool # guards double-spawning a corpse
     coop_count::Int      # times this dot mutually cooperated (society)
     defect_count::Int    # times this dot defected on a cooperator (society)
     lie_count::Int       # times it signalled friendly but defected (society)
@@ -30,7 +33,8 @@ function make_dot(rng::AbstractRNG, id::Int, genome::Genome{T, IN, HID, OUT},
     Dot{T, IN, HID, OUT}(
         id, pos, SVector{2, T}(0, 0), heading,
         start_energy, 0, true, genome,
-        zero(T), 0, 0, 0, 0, 0, 0, Dict{Int, Float64}(), zero(T),
+        zero(T), 0, 0, 0, 0, 0, false, 0, 0, 0,
+        Dict{Int, Float64}(), zero(T),
         SVector{OUT, T}(zeros(T, OUT)),
     )
 end
@@ -48,6 +52,9 @@ function reset_dot!(d::Dot{T, IN, HID, OUT}, rng::AbstractRNG,
     d.food_eaten = 0
     d.kills       = 0
     d.wall_hits   = 0
+    d.scavenged    = 0
+    d.cause        = 0
+    d.corpse_spawned = false
     d.coop_count    = 0
     d.defect_count  = 0
     d.lie_count     = 0
