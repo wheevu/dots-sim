@@ -89,7 +89,7 @@ You can track best fitness over generations, population diversity, species clust
 
 Run `experiments/the_bastards_evolved.jl` and it drops five artifacts into `experiments/evidence/`. Here is the money shot:
 
-![generation 1 idiots vs generation 200 idiots](experiments/evidence/evolution.gif)
+<p align="center"><img src="experiments/evidence/evolution.gif" width=50%></p>
 
 Watch it properly: the first half is generation 1, flailing. Then the title flips and generation 200 glides. That is not a cut. That is a few hundred rounds of "survive, reproduce, mutate, repeat."
 
