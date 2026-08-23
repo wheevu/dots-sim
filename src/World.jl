@@ -1,0 +1,316 @@
+# src/World.jl
+# The arena and the per-tick physics. One fixed-size brain per dot;
+# features (moving food, lava, predation, signals) are toggles on the
+# SimConfig, not changes to the network shape.
+
+mutable struct Food{T}
+    pos::SVector{2, T}
+    vel::SVector{2, T}
+    active::Bool
+end
+
+mutable struct LavaPatch{T}
+    center::SVector{2, T}
+    radius::T
+end
+
+struct SimConfig{T<:AbstractFloat}
+    n_dots::Int
+    n_food::Int
+    moving_food::Bool
+    lava::Bool
+    predation::Bool
+    sexual::Bool
+    signals::Bool
+    max_ticks::Int
+    dt::T
+    width::T
+    height::T
+    food_energy::T
+    start_energy::T
+    vision_base::T
+    speed_base::T
+    metabolism_base::T
+    aggression_base::T
+    turn_rate::T
+    accel::T
+    max_speed::T
+    eat_radius::T
+    attack_radius::T
+    lava_damage::T
+    wall_penalty::T
+    move_food_speed::T
+    evo::EvoParams{T}
+end
+
+function default_config(;
+    T::Type=Float32,
+    n_dots::Int=200,
+    n_food::Int=60,
+    moving_food::Bool=false,
+    lava::Bool=false,
+    predation::Bool=false,
+    sexual::Bool=false,
+    signals::Bool=false,
+    max_ticks::Int=300,
+    width::Real=T(20),
+    height::Real=T(20),
+    food_energy::Real=T(1),
+    start_energy::Real=T(8),
+    vision_base::Real=T(20),
+    speed_base::Real=T(1),
+    metabolism_base::Real=T(0.5),
+    aggression_base::Real=T(0),
+    turn_rate::Real=T(3),
+    accel::Real=T(0.5),
+    max_speed::Real=T(2.5),
+    eat_radius::Real=T(0.8),
+    attack_radius::Real=T(0.8),
+    lava_damage::Real=T(5),
+    wall_penalty::Real=T(0.5),
+    move_food_speed::Real=T(0.3),
+    evo::EvoParams=EvoParams{T}(),
+)
+    SimConfig{T}(
+        n_dots, n_food, moving_food, lava, predation, sexual, signals,
+        max_ticks, T(0.05), T(width), T(height),
+        T(food_energy), T(start_energy), T(vision_base), T(speed_base),
+        T(metabolism_base), T(aggression_base),
+        T(turn_rate), T(accel), T(max_speed), T(eat_radius), T(attack_radius),
+        T(lava_damage), T(wall_penalty), T(move_food_speed), evo,
+    )
+end
+
+mutable struct World{T<:AbstractFloat, IN, HID, OUT}
+    width::T
+    height::T
+    dots::Vector{Dot{T, IN, HID, OUT}}
+    food::Vector{Food{T}}
+    lava::Vector{LavaPatch{T}}
+    rng::AbstractRNG
+    config::SimConfig{T}
+    generation::Int
+    tick::Int
+    best_fitness::T
+    avg_fitness::T
+end
+
+function create_world(rng::AbstractRNG, config::SimConfig{T}) where {T}
+    IN, HID, OUT = IN_SENSORS, HID_DEFAULT, OUT_ACTIONS
+    genomes = [random_genome(rng, T;
+                 speed=config.speed_base, vision=config.vision_base,
+                 metabolism=config.metabolism_base, aggression=config.aggression_base)
+               for _ in 1:config.n_dots]
+    dots = [make_dot(rng, i, genomes[i], config.width, config.height, config.start_energy)
+            for i in 1:config.n_dots]
+    food = [begin
+        p = SVector{2,T}(rand(rng,T)*config.width, rand(rng,T)*config.height)
+        v = config.moving_food ? SVector{2,T}(randn(rng,T), randn(rng,T)) : SVector{2,T}(0, 0)
+        Food{T}(p, v, true)
+    end for _ in 1:config.n_food]
+    lava = LavaPatch{T}[]
+    if config.lava
+        n = max(1, div(config.n_food, 4))
+        for _ in 1:n
+            c = SVector{2,T}(rand(rng,T)*config.width, rand(rng,T)*config.height)
+            push!(lava, LavaPatch{T}(c, T(2.0)))
+        end
+    end
+    World{T, IN, HID, OUT}(config.width, config.height, dots, food, lava,
+                           rng, config, 1, 0, zero(T), zero(T))
+end
+
+function nearest_food(world::World{T}, pos::SVector{2,T}, vision::T) where {T}
+    best = nothing
+    best_d = typemax(T)
+    for f in world.food
+        f.active || continue
+        d = norm(f.pos - pos)
+        if d < best_d && d <= vision
+            best_d = d
+            best = f
+        end
+    end
+    return best, best_d
+end
+
+function sense(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
+               pos_snap::Vector{SVector{2,T}}, sig_snap::Vector{T}) where {T,IN,HID,OUT}
+    cfg = world.config
+    vision = dot.genome.vision * cfg.vision_base
+    s = MVector{IN, T}(undef)
+    f, fd = nearest_food(world, dot.pos, vision)
+    if f !== nothing
+        rel = f.pos - dot.pos
+        ang = atan(rel[2], rel[1]) - dot.heading
+        s[S_FOOD_SIN]  = sin(ang)
+        s[S_FOOD_COS]  = cos(ang)
+        s[S_FOOD_DIST] = clamp(fd / vision, T(0), T(1))
+    else
+        s[S_FOOD_SIN] = zero(T); s[S_FOOD_COS] = zero(T); s[S_FOOD_DIST] = one(T)
+    end
+    enemy_idx = 0; ed = typemax(T)
+    for j in eachindex(world.dots)
+        j == dot.id && continue
+        o = world.dots[j]
+        o.alive || continue
+        d = norm(pos_snap[j] - dot.pos)
+        if d < ed && d <= vision
+            ed = d; enemy_idx = j
+        end
+    end
+    if enemy_idx != 0
+        rel = pos_snap[enemy_idx] - dot.pos
+        ang = atan(rel[2], rel[1]) - dot.heading
+        s[S_ENEMY_SIN]  = sin(ang)
+        s[S_ENEMY_COS]  = cos(ang)
+        s[S_SIGNAL]     = cfg.signals ? sig_snap[enemy_idx] : zero(T)
+    else
+        s[S_ENEMY_SIN] = zero(T); s[S_ENEMY_COS] = zero(T); s[S_SIGNAL] = zero(T)
+    end
+    mw = min(dot.pos[1], cfg.width - dot.pos[1], dot.pos[2], cfg.height - dot.pos[2])
+    s[S_WALL_DIST] = clamp(mw / (T(0.5) * min(cfg.width, cfg.height)), T(0), T(1))
+    s[S_ENERGY] = clamp(dot.energy / cfg.start_energy, T(0), T(1))
+    return SVector{IN, T}(s)
+end
+
+function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
+              actions::SVector{OUT,T}) where {T,IN,HID,OUT}
+    cfg = world.config
+    dot.last_actions = actions
+    turn = (actions[A_TURN_RIGHT] - actions[A_TURN_LEFT]) * cfg.turn_rate * cfg.dt
+    dot.heading += turn
+    accel_in = clamp(actions[A_ACCEL], T(0), T(1))
+    speed = accel_in * dot.genome.speed * cfg.max_speed
+    dir = SVector{2,T}(cos(dot.heading), sin(dot.heading))
+    newpos = dot.pos + dir * speed * cfg.dt
+    hit = false
+    if newpos[1] < 0
+        newpos = SVector{2,T}(0, newpos[2]); dot.heading = T(π) - dot.heading; hit = true
+    elseif newpos[1] > cfg.width
+        newpos = SVector{2,T}(cfg.width, newpos[2]); dot.heading = T(π) - dot.heading; hit = true
+    end
+    if newpos[2] < 0
+        newpos = SVector{2,T}(newpos[1], 0); dot.heading = -dot.heading; hit = true
+    elseif newpos[2] > cfg.height
+        newpos = SVector{2,T}(newpos[1], cfg.height); dot.heading = -dot.heading; hit = true
+    end
+    dot.pos = newpos
+    dot.vel = dir * speed
+    if hit
+        dot.wall_hits += 1
+        dot.energy -= cfg.wall_penalty
+        dot.fitness -= cfg.wall_penalty
+    end
+    dot.energy -= (cfg.metabolism_base * dot.genome.metabolism * cfg.dt
+                   + T(0.02) * accel_in * cfg.dt)
+    if cfg.signals
+        dot.signal = actions[A_SIGNAL]
+    end
+end
+
+function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
+    cfg = world.config
+    n = length(world.dots)
+    pos_snap = [d.pos for d in world.dots]
+    sig_snap = [d.signal for d in world.dots]
+
+    Threads.@threads for i in 1:n
+        d = world.dots[i]
+        d.alive || continue
+        sensors = sense(world, d, pos_snap, sig_snap)
+        actions = think(d.genome.brain, sensors)
+        act!(world, d, actions)
+    end
+
+    if cfg.moving_food
+        for f in world.food
+            f.active || continue
+            np = f.pos + f.vel * cfg.move_food_speed * cfg.dt
+            if np[1] < 0 || np[1] > cfg.width
+                f.vel = SVector{2,T}(-f.vel[1], f.vel[2]); np = f.pos + f.vel * cfg.move_food_speed * cfg.dt
+            end
+            if np[2] < 0 || np[2] > cfg.height
+                f.vel = SVector{2,T}(f.vel[1], -f.vel[2]); np = f.pos + f.vel * cfg.move_food_speed * cfg.dt
+            end
+            f.pos = np
+        end
+    end
+
+    eaten = falses(length(world.food))
+    for i in 1:n
+        d = world.dots[i]
+        d.alive || continue
+        d.last_actions[A_EAT] <= 0 && continue
+        bi = 0; bd = typemax(T)
+        for (k, f) in enumerate(world.food)
+            (f.active && !eaten[k]) || continue
+            dd = norm(f.pos - d.pos)
+            if dd < bd && dd <= cfg.eat_radius
+                bd = dd; bi = k
+            end
+        end
+        if bi != 0
+            eaten[bi] = true
+            d.food_eaten += 1
+            d.energy += cfg.food_energy
+            d.fitness += cfg.food_energy
+        end
+    end
+    for k in eachindex(world.food)
+        if eaten[k]
+            world.food[k].pos = SVector{2,T}(rand(world.rng,T)*cfg.width, rand(world.rng,T)*cfg.height)
+            world.food[k].active = true
+        end
+    end
+
+    if cfg.predation
+        for i in 1:n
+            d = world.dots[i]
+            d.alive || continue
+            d.last_actions[A_ATTACK] <= 0 && continue
+            bj = 0; bd = typemax(T)
+            for j in 1:n
+                j == i && continue
+                o = world.dots[j]; o.alive || continue
+                dd = norm(o.pos - d.pos)
+                if dd < bd && dd <= cfg.attack_radius
+                    bd = dd; bj = j
+                end
+            end
+            if bj != 0
+                victim = world.dots[bj]
+                dmg = cfg.food_energy * d.genome.aggression
+                victim.energy -= dmg
+                d.fitness += T(0.5) * d.genome.aggression
+                if victim.energy <= 0 && victim.alive
+                    victim.alive = false
+                    d.energy += cfg.food_energy
+                    d.fitness += T(2.0)
+                end
+            end
+        end
+    end
+
+    if cfg.lava
+        for d in world.dots
+            d.alive || continue
+            for lp in world.lava
+                if norm(d.pos - lp.center) <= lp.radius
+                    d.energy -= cfg.lava_damage * cfg.dt
+                    break
+                end
+            end
+        end
+    end
+
+    for d in world.dots
+        d.age += 1
+        if d.energy <= 0
+            d.alive = false
+        end
+    end
+
+    world.tick += 1
+    return world
+end

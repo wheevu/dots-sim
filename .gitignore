@@ -1,0 +1,11 @@
+# Julia artifacts
+*.jl.cov
+*.jl.*.cov
+*.codecov
+/deps/build/
+*.o
+*.so
+*.dylib
+.DS_Store
+
+# Manifest.toml is intentionally tracked for reproducible environments.
