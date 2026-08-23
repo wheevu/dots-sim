@@ -101,8 +101,8 @@ function create_world(rng::AbstractRNG, config::SimConfig{T}) where {T}
     # The physical baselines live in the SimConfig, so a newborn dot starts
     # "average" and evolution perturbs the multipliers. Aggression is seeded
     # per-experiment because it is only meaningful under predation.
-    genomes = [random_genome(rng, T; aggression=config.aggression_base)
-               for _ in 1:config.n_dots]
+    genomes = [random_genome(rng, T; aggression=config.aggression_base, lineage=i)
+               for i in 1:config.n_dots]
     dots = [make_dot(rng, i, genomes[i], config.width, config.height, config.start_energy)
             for i in 1:config.n_dots]
     food = [begin
@@ -293,12 +293,19 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
             if bj != 0
                 victim = world.dots[bj]
                 dmg = cfg.food_energy * d.genome.aggression
-                victim.energy -= dmg
-                d.fitness += T(0.5) * d.genome.aggression
-                if victim.energy <= 0 && victim.alive
-                    victim.alive = false
-                    d.energy += cfg.food_energy
-                    d.fitness += T(2.0)
+                # Only an aggressive attack deals damage, and a kill is only
+                # credited when THIS hit is what pushes a living victim under.
+                # (A starved victim dying on its own is not the attacker's kill.)
+                if dmg > 0
+                    before = victim.energy
+                    victim.energy -= dmg
+                    d.fitness += T(0.5) * d.genome.aggression
+                    if before > 0 && victim.energy <= 0 && victim.alive
+                        victim.alive = false
+                        d.kills += 1
+                        d.energy += cfg.food_energy
+                        d.fitness += T(2.0)
+                    end
                 end
             end
         end

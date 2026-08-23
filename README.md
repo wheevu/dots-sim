@@ -117,6 +117,14 @@ The engine is implemented and tested headlessly (12-check suite, fitness demonst
 
 The evidence package is in: `experiments/the_bastards_evolved.jl` renders fitness curves, gen-1-vs-gen-N trait distributions, a per-tick evolution GIF, and stills. The visuals share one pastel theme (`viz/theme.jl`) across the live view and the evidence plots.
 
+## M1 — the dots discover ecology
+
+Turn predation on and run it long enough and the population can split. Some dots keep grazing food; some bloodlines learn that other dots are food. `experiments/the_dots_discover_ecology.jl` tracks kills, food eaten, survivors, the predator fraction, and per-lineage diet across 600 generations:
+
+![ecology: kills, predators, and lineage diet](experiments/evidence/ecology.png)
+
+The dashed line is the generation where a lineage's diet became mostly meat. Evolution did not make every number go up. It built carnivores.
+
 ## Structure
 
 ```

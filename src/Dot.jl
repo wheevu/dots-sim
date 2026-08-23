@@ -13,6 +13,7 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
     genome::Genome{T, IN, HID, OUT}
     fitness::T
     food_eaten::Int
+    kills::Int
     wall_hits::Int
     signal::T             # most recent broadcast (society experiment)
     last_actions::SVector{OUT, T}  # stored each tick for serial eat/attack resolution
@@ -25,7 +26,7 @@ function make_dot(rng::AbstractRNG, id::Int, genome::Genome{T, IN, HID, OUT},
     Dot{T, IN, HID, OUT}(
         id, pos, SVector{2, T}(0, 0), heading,
         start_energy, 0, true, genome,
-        zero(T), 0, 0, zero(T), SVector{OUT, T}(zeros(T, OUT)),
+        zero(T), 0, 0, 0, zero(T), SVector{OUT, T}(zeros(T, OUT)),
     )
 end
 
@@ -40,6 +41,7 @@ function reset_dot!(d::Dot{T, IN, HID, OUT}, rng::AbstractRNG,
     d.alive   = true
     d.fitness = zero(T)
     d.food_eaten = 0
+    d.kills       = 0
     d.wall_hits   = 0
     d.signal      = zero(T)
     d.last_actions = SVector{OUT, T}(zeros(T, OUT))

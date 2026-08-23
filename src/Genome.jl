@@ -9,13 +9,15 @@ struct Genome{T<:AbstractFloat, IN, HID, OUT}
     vision::T       # sensor-range multiplier    (more = better decisions, costs energy)
     metabolism::T   # baseline energy burn       (more = dies faster)
     aggression::T   # attack strength            (more = wins fights, dies stupid)
+    lineage::Int    # bloodline id, unique per initial dot, inherited by children
 end
 
 function random_genome(rng::AbstractRNG, ::Type{T}=T_DEFAULT;
-                       speed=T(1), vision=T(1), metabolism=T(1), aggression=T(0)) where T
+                       speed=T(1), vision=T(1), metabolism=T(1), aggression=T(0),
+                       lineage::Int=0) where T
     Genome{T, IN_SENSORS, HID_DEFAULT, OUT_ACTIONS}(
         random_brain(rng, T),
-        T(speed), T(vision), T(metabolism), T(aggression),
+        T(speed), T(vision), T(metabolism), T(aggression), T(lineage),
     )
 end
 
@@ -33,6 +35,7 @@ function mutate(rng::AbstractRNG, g::Genome{T, IN, HID, OUT};
         jitter(g.vision),
         jitter(g.metabolism),
         clamp(jitter(g.aggression), T(0.0), T(3.0)),
+        g.lineage,
     )
 end
 
@@ -51,5 +54,6 @@ function crossover(rng::AbstractRNG, a::Genome{T, IN, HID, OUT},
         (a.vision + b.vision) / T(2),
         (a.metabolism + b.metabolism) / T(2),
         (a.aggression + b.aggression) / T(2),
+        a.lineage,
     )
 end
