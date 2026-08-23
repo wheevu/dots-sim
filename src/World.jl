@@ -29,7 +29,6 @@ struct SimConfig{T<:AbstractFloat}
     food_energy::T
     start_energy::T
     vision_base::T
-    speed_base::T
     metabolism_base::T
     aggression_base::T
     turn_rate::T
@@ -58,7 +57,6 @@ function default_config(;
     food_energy::Real=T(1),
     start_energy::Real=T(8),
     vision_base::Real=T(20),
-    speed_base::Real=T(1),
     metabolism_base::Real=T(0.5),
     aggression_base::Real=T(0),
     turn_rate::Real=T(3),
@@ -74,7 +72,7 @@ function default_config(;
     SimConfig{T}(
         n_dots, n_food, moving_food, lava, predation, sexual, signals,
         max_ticks, T(0.05), T(width), T(height),
-        T(food_energy), T(start_energy), T(vision_base), T(speed_base),
+        T(food_energy), T(start_energy), T(vision_base),
         T(metabolism_base), T(aggression_base),
         T(turn_rate), T(accel), T(max_speed), T(eat_radius), T(attack_radius),
         T(lava_damage), T(wall_penalty), T(move_food_speed), evo,
@@ -97,9 +95,11 @@ end
 
 function create_world(rng::AbstractRNG, config::SimConfig{T}) where {T}
     IN, HID, OUT = IN_SENSORS, HID_DEFAULT, OUT_ACTIONS
-    genomes = [random_genome(rng, T;
-                 speed=config.speed_base, vision=config.vision_base,
-                 metabolism=config.metabolism_base, aggression=config.aggression_base)
+    # Genome traits are multipliers around 1.0 (speed/vision/metabolism).
+    # The physical baselines live in the SimConfig, so a newborn dot starts
+    # "average" and evolution perturbs the multipliers. Aggression is seeded
+    # per-experiment because it is only meaningful under predation.
+    genomes = [random_genome(rng, T; aggression=config.aggression_base)
                for _ in 1:config.n_dots]
     dots = [make_dot(rng, i, genomes[i], config.width, config.height, config.start_energy)
             for i in 1:config.n_dots]
@@ -180,8 +180,13 @@ function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
     dot.last_actions = actions
     turn = (actions[A_TURN_RIGHT] - actions[A_TURN_LEFT]) * cfg.turn_rate * cfg.dt
     dot.heading += turn
+    m = dot.genome.metabolism
     accel_in = clamp(actions[A_ACCEL], T(0), T(1))
-    speed = accel_in * dot.genome.speed * cfg.max_speed
+    # Metabolism tradeoff: a higher metabolism makes a dot more agile
+    # (snappier acceleration, higher top speed) but it pays more idle burn
+    # below. Evolution now has a real axis instead of a floor at 0.2.
+    agility = T(0.7) + T(0.3) * (m / T(3.0))   # ~0.77 at m=1, 1.0 at m=3
+    speed = accel_in * dot.genome.speed * cfg.max_speed * agility
     dir = SVector{2,T}(cos(dot.heading), sin(dot.heading))
     newpos = dot.pos + dir * speed * cfg.dt
     hit = false
@@ -202,8 +207,8 @@ function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
         dot.energy -= cfg.wall_penalty
         dot.fitness -= cfg.wall_penalty
     end
-    dot.energy -= (cfg.metabolism_base * dot.genome.metabolism * cfg.dt
-                   + T(0.02) * accel_in * cfg.dt)
+    # idle energy burn scales with metabolism (the cost side of the tradeoff)
+    dot.energy -= (cfg.metabolism_base * m + T(0.02) * accel_in) * cfg.dt
     if cfg.signals
         dot.signal = actions[A_SIGNAL]
     end
@@ -253,7 +258,10 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
         if bi != 0
             eaten[bi] = true
             d.food_eaten += 1
-            d.energy += cfg.food_energy
+            # Higher metabolism converts food to energy more efficiently
+            # (the upside that balances the higher idle burn above).
+            eff = T(0.5) + T(0.5) * d.genome.metabolism   # 0.6 at m=1, 2.0 at m=3
+            d.energy += cfg.food_energy * eff
             d.fitness += cfg.food_energy
         end
     end

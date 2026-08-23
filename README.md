@@ -39,6 +39,24 @@ mutate
 repeat
 ```
 
+## The trait model
+
+Genome traits are **multipliers around 1.0** (speed, vision, metabolism). The `SimConfig` holds the **physical baselines** (arena scale, idle burn rate, sensing radius). A newborn dot starts "average" and evolution perturbs the multipliers:
+
+```
+effective_speed = config.max_speed   * genome.speed
+effective_vision = config.vision_base * genome.vision
+idle_burn       = config.metabolism_base * genome.metabolism
+```
+
+Aggression is the exception: it is seeded per experiment (it is only meaningful once dots can attack), not as a neutral 1.0.
+
+Metabolism is a genuine tradeoff, not a floor:
+
+- **High metabolism**: converts food to energy more efficiently and moves more agilely.
+- **Low metabolism**: burns almost nothing while idle.
+- The optimum depends on how often a dot actually eats, so evolution gets a real axis to play with instead of "shrink to 0.2 forever."
+
 ## Then we escalate the stupidity
 
 | Experiment | What breaks | File |
@@ -62,6 +80,12 @@ Underneath the comedy this is real material: genetic algorithms, neuroevolution,
 
 You can track best fitness over generations, population diversity, species clusters, genetic distance, average lifespan, predator/herbivore ratio, lineage survival, and brain complexity. Somewhere around generation 14,000, the dots may learn to lie.
 
+## Milestone 0 status
+
+The engine is implemented and tested headlessly (12-check suite, fitness demonstrably climbs across generations). All six experiments run, and the live Makie view is smoke-tested across the base, lava, signal, and predation branches.
+
+Next, stop touching infrastructure and start making the little bastards produce **evidence of evolution**: fitness curves, trait distributions, and one glorious GIF showing generation-1 idiots versus generation-200 idiots.
+
 ## Structure
 
 ```
@@ -72,7 +96,7 @@ dots-sim/
 │   ├── Dot.jl          # the agent
 │   ├── World.jl        # arena, sensing, physics, experiment toggles
 │   ├── Evolution.jl    # selection, mutation, crossover
-│   ├── Simulation.jl    # drive generations
+│   ├── Simulation.jl   # drive generations
 │   └── DotsSim.jl      # module glue
 ├── experiments/        # one file per stupid problem (filenames stay stupid)
 ├── viz/
