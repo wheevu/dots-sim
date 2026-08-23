@@ -57,4 +57,66 @@ using Random, StaticArrays, LinearAlgebra
         world = run_headless(cfg; generations=10)
         @test world.generation == 11
     end
+
+    # Deterministic society mechanics: place two dots, dictate their
+    # actions, resolve one social step, check the ledger.
+    function social_pair(rng; lineage_a=1, lineage_b=2)
+        cfg = default_config(; n_dots=2, n_food=0, society=true)
+        w = create_world(rng, cfg)
+        ga = random_genome(rng, Float32; lineage=lineage_a)
+        gb = random_genome(rng, Float32; lineage=lineage_b)
+        w.dots[1] = make_dot(rng, 1, ga, cfg.width, cfg.height, cfg.start_energy)
+        w.dots[2] = make_dot(rng, 2, gb, cfg.width, cfg.height, cfg.start_energy)
+        for d in w.dots
+            d.pos = SVector{2, Float32}(cfg.width / 2, cfg.height / 2)
+            d.energy = Float32(5)
+        end
+        return w
+    end
+    intent(signal, attack) = begin
+        a = MVector{OUT_ACTIONS, Float32}(zeros(Float32, OUT_ACTIONS))
+        a[A_SIGNAL] = signal
+        a[A_ATTACK] = attack
+        SVector(a)
+    end
+
+    @testset "society: mutual cooperation pays both" begin
+        w = social_pair(Xoshiro(11))
+        w.dots[1].last_actions = intent(0.5f0, 0.0f0)
+        w.dots[2].last_actions = intent(0.5f0, 0.0f0)
+        e1, e2 = w.dots[1].energy, w.dots[2].energy
+        resolve_social!(w)
+        @test w.dots[1].energy ≈ e1 + w.config.social_bonus
+        @test w.dots[2].energy ≈ e2 + w.config.social_bonus
+        @test w.dots[1].coop_count == 1 && w.dots[2].coop_count == 1
+        @test get(w.dots[1].trust, 2, 0.0) > 0
+    end
+
+    @testset "society: liar robs cooperator and gets remembered" begin
+        w = social_pair(Xoshiro(12))
+        w.dots[1].last_actions = intent(0.5f0, 0.5f0)  # friendly + attack: a lie
+        w.dots[2].last_actions = intent(0.5f0, 0.0f0)  # honest cooperator
+        e1, e2 = w.dots[1].energy, w.dots[2].energy
+        resolve_social!(w)
+        @test w.dots[1].defect_count == 1
+        @test w.dots[1].lie_count == 1
+        @test w.dots[1].energy > e1          # robber profits
+        @test w.dots[2].energy < e2          # victim bleeds
+        @test get(w.dots[2].trust, 1, 0.0) <= -0.5   # grudge recorded
+        @test w.dots[2].coop_count == 0
+    end
+
+    @testset "society: burned cooperator punishes the same lineage" begin
+        w = social_pair(Xoshiro(13))
+        w.dots[2].trust[1] = -1.0            # dot 2 was cheated by lineage 1 before
+        w.dots[1].last_actions = intent(0.5f0, 0.0f0)  # (naive?) cooperator
+        w.dots[2].last_actions = intent(0.5f0, 0.0f0)  # wants to cooperate...
+        e1 = w.dots[1].energy
+        resolve_social!(w)
+        @test w.dots[2].defect_count == 1    # ...but the grudge turns it defector
+        @test w.dots[2].coop_count == 0
+        @test w.dots[1].energy < e1          # punishment lands
+        @test get(w.dots[1].trust, 2, 0.0) <= -0.5   # punished dot holds a grudge too
+        @test get(w.dots[2].trust, 1, 0.0) >= 0.0    # robber's opinion of victim rose
+    end
 end

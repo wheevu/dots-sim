@@ -28,43 +28,44 @@ cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD,
 
 println("running $N_GENS generations of society...")
 
-# Snapshot the behaviour mix at the end of a generation.
+# Behaviour mix over the WHOLE generation, from the accumulated event
+# counters, reported as shares of all resolved social events. A dot can
+# cooperate with one neighbour and rob another in the same generation,
+# so raw "did it ever" fractions saturate at 1.0; shares stay honest.
+# lie events are a subset of defect events, so honest robbery is
+# defect minus lie.
 function behaviour_mix(world)
-    n = 0; coop = 0; def = 0; lie = 0
+    n = 0; E = 0; C = 0; DF = 0; L = 0
     sig = Float32[]; atk = Float32[]; cat = String[]
     for d in world.dots
         d.alive || continue
         n += 1
+        E += d.coop_count + d.defect_count
+        C += d.coop_count
+        L += d.lie_count
+        DF += d.defect_count - d.lie_count
         a = d.last_actions
         s, at = a[A_SIGNAL], a[A_ATTACK]
-        iscoop = s > 0 && at <= 0
-        isdef  = at > 0
-        islie  = s > 0 && at > 0
-        coop += iscoop
-        def  += isdef
-        lie  += islie
+        islie = s > 0 && at > 0
         push!(sig, s); push!(atk, at)
-        push!(cat, islie ? "liar" : isdef ? "defector" : iscoop ? "cooperator" : "neutral")
+        push!(cat, islie ? "liar" : at > 0 ? "defector" :
+                   s > 0 ? "cooperator" : "neutral")
     end
-    n = max(1, n)
-    return (n=n, fcoop=coop/n, fdef=def/n, flie=lie/n, sig=sig, atk=atk, cat=cat)
+    E = max(1, E)
+    return (n=n, fcoop=C/E, fdef=DF/E, flie=L/E, sig=sig, atk=atk, cat=cat)
 end
 
-# Per-lineage final strategy mix (which bloodlines became liars).
+# Per-lineage strategy mix at the end of the final generation, from event
+# counters (which dots actually cooperated / lied during that generation).
 function lineage_mix(world)
     agg = Dict{Int, NamedTuple{(:n, :coop, :def, :lie), Tuple{Int,Int,Int,Int}}}()
     for d in world.dots
         d.alive || continue
-        a = d.last_actions
-        s, at = a[A_SIGNAL], a[A_ATTACK]
-        iscoop = s > 0 && at <= 0
-        isdef  = at > 0
-        islie  = s > 0 && at > 0
         rec = get(agg, d.genome.lineage, (n=0, coop=0, def=0, lie=0))
         agg[d.genome.lineage] = (n=rec.n + 1,
-                                 coop=rec.coop + (iscoop ? 1 : 0),
-                                 def =rec.def  + (isdef  ? 1 : 0),
-                                 lie =rec.lie  + (islie  ? 1 : 0))
+                                 coop=rec.coop + (d.coop_count > 0 ? 1 : 0),
+                                 def =rec.def  + (d.defect_count > 0 ? 1 : 0),
+                                 lie =rec.lie  + (d.lie_count > 0 ? 1 : 0))
     end
     return agg
 end
@@ -74,6 +75,8 @@ function run_m2(cfg, N_GENS)
     gens = Int[]; fcoop = Float32[]; fdef = Float32[]; flie = Float32[]
     bfit = Float32[]; afit = Float32[]
     first_lie_gen = 0
+    final = nothing
+    lin = nothing
     for g in 1:N_GENS
         for t in 1:cfg.max_ticks
             step_world!(world)
@@ -85,6 +88,12 @@ function run_m2(cfg, N_GENS)
         if first_lie_gen == 0 && m.flie > m.fcoop
             first_lie_gen = g
         end
+        # Capture the final snapshots BEFORE reproduction, otherwise the
+        # "final generation" panels would sample newborns with zero actions.
+        if g == N_GENS
+            final = m
+            lin = lineage_mix(world)
+        end
         if g % 50 == 0
             println("gen $g  coop=$(round(m.fcoop, digits=2))  " *
                     "defect=$(round(m.fdef, digits=2))  lie=$(round(m.flie, digits=2))  " *
@@ -92,8 +101,6 @@ function run_m2(cfg, N_GENS)
         end
         world = next_generation!(world)
     end
-    final = behaviour_mix(world)
-    lin = lineage_mix(world)
     return (gens=gens, fcoop=fcoop, fdef=fdef, flie=flie,
             bfit=bfit, afit=afit, first_lie_gen=first_lie_gen,
             final=final, lin=lin)
@@ -132,7 +139,7 @@ lines!(ax2, gens, afit; color=DOTS_INK, linewidth=1.5, label="avg")
 axislegend(ax2; position=:rt)
 
 # final snapshot: signal vs attack for every alive dot
-ax3 = Axis(fig[2, 1]; title="final generation: signal vs attack",
+ax3 = Axis(fig[2, 1]; title="final tick of generation $N_GENS: signal vs attack",
            xlabel="A_SIGNAL (friendly broadcast)", ylabel="A_ATTACK (defect)")
 colmap = Dict("cooperator"=>DOTS_FOOD, "defector"=>DOTS_TRAIT.aggression,
               "liar"=>DOTS_LAVA_CORE, "neutral"=>DOTS_INK)
@@ -144,12 +151,13 @@ for c in ["neutral", "cooperator", "defector", "liar"]
 end
 axislegend(ax3; position=:rb)
 
-# lineage strategies: coop rate vs lie rate at the final generation
+# lineage strategies: cooperation share vs lie share per bloodline
 ax4 = Axis(fig[2, 2]; title="bloodlines at the end",
-           xlabel="cooperation rate", ylabel="lie rate")
+           xlabel="cooperation share", ylabel="lie share")
 for (lin_id, r) in lin
-    x = r.coop / max(1, r.n)
-    y = r.lie  / max(1, r.n)
+    e = max(1, r.coop + r.def)
+    x = r.coop / e
+    y = r.lie  / e
     col = y > 0.5 ? DOTS_LAVA_CORE : (x > 0.5 ? DOTS_FOOD : DOTS_INK)
     scatter!(ax4, [x], [y]; color=col, markersize=6 + 4*sqrt(r.n),
              strokecolor=DOTS_BG, strokewidth=0.5)

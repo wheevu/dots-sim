@@ -242,6 +242,72 @@ function act!(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
     end
 end
 
+# Social resolution. A dot "cooperates" when it broadcasts a friendly
+# signal (A_SIGNAL > 0) and does not attack; it "defects" when it attacks
+# (A_ATTACK > 0); a friendly signal paired with an attack is a lie. Two
+# cooperators near each other split a synergy bonus; a defector robs a
+# cooperator it is near, gaining energy and fitness.
+#
+# Reciprocity: a dot remembers the lineage of every partner it has met this
+# life (individual memory about bloodlines, not an inherited grudge). If a
+# dot wants to cooperate but knows the partner's lineage has cheated it
+# before, it punishes instead (attacks). This is what lets cooperation
+# bootstrap at all: without memory, a lone cooperator is always robbed and
+# dies, so defection wins from generation one. Kept as its own function so
+# the mechanism is deterministically testable.
+function resolve_social!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
+    cfg = world.config
+    n = length(world.dots)
+    bump!(d::Dot, lin::Int, delta::Float64) =
+        d.trust[lin] = clamp(get(d.trust, lin, 0.0) + delta, -2.0, 2.0)
+    for i in 1:n
+        di = world.dots[i]; di.alive || continue
+        ai = di.last_actions
+        lin_i = di.genome.lineage
+        brain_coop_i = ai[A_SIGNAL] > 0 && ai[A_ATTACK] <= 0
+        brain_def_i  = ai[A_ATTACK] > 0
+        brain_lie_i  = ai[A_SIGNAL] > 0 && ai[A_ATTACK] > 0
+        for j in (i+1):n
+            dj = world.dots[j]; dj.alive || continue
+            norm(dj.pos - di.pos) > cfg.social_radius && continue
+            aj = dj.last_actions
+            lin_j = dj.genome.lineage
+            brain_coop_j = aj[A_SIGNAL] > 0 && aj[A_ATTACK] <= 0
+            brain_def_j  = aj[A_ATTACK] > 0
+            brain_lie_j  = aj[A_SIGNAL] > 0 && aj[A_ATTACK] > 0
+            # Memory can override a cooperative intent into punishment.
+            coop_i = brain_coop_i && get(di.trust, lin_j, 0.0) > -0.5
+            coop_j = brain_coop_j && get(dj.trust, lin_i, 0.0) > -0.5
+            defect_i = brain_def_i || (brain_coop_i && get(di.trust, lin_j, 0.0) <= -0.5)
+            defect_j = brain_def_j || (brain_coop_j && get(dj.trust, lin_i, 0.0) <= -0.5)
+            if coop_i && coop_j
+                di.energy += cfg.social_bonus
+                dj.energy += cfg.social_bonus
+                di.fitness += cfg.social_bonus_fit
+                dj.fitness += cfg.social_bonus_fit
+                di.coop_count += 1
+                dj.coop_count += 1
+                bump!(di, lin_j, 1.0); bump!(dj, lin_i, 1.0)
+            elseif defect_i && coop_j
+                di.energy += cfg.social_steal
+                dj.energy -= cfg.social_steal * T(0.6)
+                di.fitness += cfg.social_reward
+                di.defect_count += 1
+                brain_lie_i && (di.lie_count += 1)
+                bump!(dj, lin_i, -1.0); bump!(di, lin_j, 1.0)
+            elseif coop_i && defect_j
+                dj.energy += cfg.social_steal
+                di.energy -= cfg.social_steal * T(0.6)
+                dj.fitness += cfg.social_reward
+                dj.defect_count += 1
+                brain_lie_j && (dj.lie_count += 1)
+                bump!(di, lin_j, -1.0); bump!(dj, lin_i, 1.0)
+            end
+        end
+    end
+    return world
+end
+
 function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     cfg = world.config
     n = length(world.dots)
@@ -339,71 +405,7 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
         end
     end
 
-    if cfg.society
-        # Social resolution. A dot "cooperates" when it broadcasts a friendly
-        # signal (A_SIGNAL > 0) and does not attack; it "defects" when it
-        # attacks (A_ATTACK > 0); a friendly signal paired with an attack is a
-        # lie. Two cooperators near each other split a synergy bonus; a
-        # defector robs a cooperator it is near, gaining energy and fitness.
-        #
-        # Reciprocity: a dot remembers the lineage of every partner it has met.
-        # If a dot wants to cooperate but knows the partner's lineage has
-        # cheated it before, it punishes instead (attacks). This is what lets
-        # cooperation bootstrap at all: without memory, a lone cooperator is
-        # always robbed and dies, so defection wins from generation one.
-        function bump!(d::Dot, lin::Int, delta::Float64)
-            d.trust[lin] = clamp(get(d.trust, lin, 0.0) + delta, -2.0, 2.0)
-        end
-        for i in 1:n
-            di = world.dots[i]; di.alive || continue
-            ai = di.last_actions
-            lin_i = di.genome.lineage
-            brain_coop_i = ai[A_SIGNAL] > 0 && ai[A_ATTACK] <= 0
-            brain_def_i  = ai[A_ATTACK] > 0
-            brain_lie_i  = ai[A_SIGNAL] > 0 && ai[A_ATTACK] > 0
-            for j in (i+1):n
-                dj = world.dots[j]; dj.alive || continue
-                norm(dj.pos - di.pos) > cfg.social_radius && continue
-                aj = dj.last_actions
-                lin_j = dj.genome.lineage
-                brain_coop_j = aj[A_SIGNAL] > 0 && aj[A_ATTACK] <= 0
-                brain_def_j  = aj[A_ATTACK] > 0
-                brain_lie_j  = aj[A_SIGNAL] > 0 && aj[A_ATTACK] > 0
-                # Memory can override a cooperative intent into punishment.
-                coop_i = brain_coop_i && get(di.trust, lin_j, 0.0) > -0.5
-                coop_j = brain_coop_j && get(dj.trust, lin_i, 0.0) > -0.5
-                defect_i = brain_def_i || (brain_coop_i && get(di.trust, lin_j, 0.0) <= -0.5)
-                defect_j = brain_def_j || (brain_coop_j && get(dj.trust, lin_i, 0.0) <= -0.5)
-                if coop_i && coop_j
-                    di.energy += cfg.social_bonus
-                    dj.energy += cfg.social_bonus
-                    di.fitness += cfg.social_bonus_fit
-                    dj.fitness += cfg.social_bonus_fit
-                    di.coop_count += 1
-                    dj.coop_count += 1
-                    bump!(di, lin_j, 1.0); bump!(dj, lin_i, 1.0)
-                elseif defect_i && coop_j
-                    di.energy += cfg.social_steal
-                    dj.energy -= cfg.social_steal * T(0.6)
-                    di.fitness += cfg.social_reward
-                    di.defect_count += 1
-                    if brain_lie_i
-                        di.lie_count += 1
-                    end
-                    bump!(dj, lin_i, -1.0); bump!(di, lin_j, 1.0)
-                elseif coop_i && defect_j
-                    dj.energy += cfg.social_steal
-                    di.energy -= cfg.social_steal * T(0.6)
-                    dj.fitness += cfg.social_reward
-                    dj.defect_count += 1
-                    if brain_lie_j
-                        dj.lie_count += 1
-                    end
-                    bump!(di, lin_j, -1.0); bump!(dj, lin_i, 1.0)
-                end
-            end
-        end
-    end
+    cfg.society && resolve_social!(world)
 
     if cfg.lava
         for d in world.dots

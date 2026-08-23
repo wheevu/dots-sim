@@ -2,7 +2,7 @@
 
 ![Julia](https://img.shields.io/badge/Julia-1.10%2B-9558B2?logo=julia&logoColor=white)
 ![Tests](https://github.com/wheevu/dots-sim/actions/workflows/ci.yml/badge.svg)
-![status](https://img.shields.io/badge/status-M0%20complete-2ea44f)
+![status](https://img.shields.io/badge/status-M2%20complete-2ea44f)
 
 *Tiny neural networks evolve inside increasingly questionable environments.*
 
@@ -131,7 +131,9 @@ Turn signalling on in a food world and the dots invent politics. A dot cooperate
 
 ![society: cooperation, defection, and lies](experiments/evidence/society.png)
 
-Cooperation appears first and spreads fast (synergy is worth more than grazing). Then the liars arrive: dots that signal friendly and attack anyway, robbing the trusting. Without memory, a lone cooperator is always exploited and cooperation dies in generation one. So the dots carry a grudge: each dot remembers the bloodline of every partner it met and refuses to cooperate with a lineage that cheated it before. That lineage-level Tit-for-Tat is what lets cooperation survive the invasion. The end state is not utopia and not war: a stable, mixed ecology of cooperators, honest aggressors, and a persistent fraction of liars. Deceit became an evolutionarily stable strategy. Somewhere around generation 14,000, the dots may learn to lie.
+Cooperation appears first and spreads fast (synergy is worth more than grazing). Then the liars arrive: dots that signal friendly and attack anyway, robbing the trusting. Without memory, a lone cooperator is always exploited and cooperation dies in generation one. So the dots carry a grudge: each dot keeps its own memory of the bloodlines it has met and refuses to cooperate with a lineage that cheated it before (the grudge itself is not inherited; newborns start naive). That individual memory of bloodlines is what lets cooperation survive the invasion. The end state is not utopia and not war: a stable, mixed ecology of cooperators, honest aggressors, and a persistent fraction of liars.
+
+How stable? `experiments/the_liars_wont_die.jl` pokes at the equilibrium directly: purge the liars, build a utopia of pure cooperators, inject 10% liars and watch them regrow across seeds; then do the reverse and watch cooperation survive a liar dystopia. The mixture returns in both directions. Deceit is not a phase the dots grew out of; it is part of the equilibrium. Somewhere around generation 14,000, the dots may learn to lie.
 
 ## Structure
 
