@@ -10,7 +10,7 @@ I made stupid dots evolve brains. Then I gave them increasingly stupid problems.
 
 The dots are tiny agents with eyes/sensors, a microscopic neural network, movement controls, energy, genes, and the ability to reproduce badly. Each generation, the survivors pass mutated brains to their children. Then we watch natural selection commit crimes.
 
-## The brain (the serious part)
+## The brain
 
 A dot brain is matrix multiplication. No training. No backprop. They are born stupid.
 
@@ -79,17 +79,41 @@ Run any of them:
 julia --project=. experiments/eat_the_damn_food.jl
 ```
 
-## The sneaky serious part
+## The boring stuff
 
 Underneath the comedy this is real material: genetic algorithms, neuroevolution, mutation operators, crossover, selection pressure, population genetics, evolutionary stable strategies, emergent behavior, agent-based simulation, ecosystem dynamics, parallel simulation, and statistical analysis.
 
 You can track best fitness over generations, population diversity, species clusters, genetic distance, average lifespan, predator/herbivore ratio, lineage survival, and brain complexity. Somewhere around generation 14,000, the dots may learn to lie.
 
+## Evidence (the bastards actually evolved)
+
+Run `experiments/the_bastards_evolved.jl` and it drops five artifacts into `experiments/evidence/`. Here is the money shot:
+
+![generation 1 idiots vs generation 200 idiots](experiments/evidence/evolution.gif)
+
+Watch it properly: the first half is generation 1, flailing. Then the title flips and generation 200 glides. That is not a cut. That is a few hundred rounds of "survive, reproduce, mutate, repeat."
+
+Best and average fitness climb, because selection has nothing else to optimize:
+
+![fitness over generations](experiments/evidence/fitness.png)
+
+And the population's bodies change. These are the trait distributions of generation 1 (faint) overlaid on generation 200 (solid), for speed, vision, metabolism, and aggression:
+
+![trait distributions: gen 1 vs gen 200](experiments/evidence/traits.png)
+
+The same dots, a few hundred generations apart, side by side:
+
+| generation 1 | generation 200 |
+| --- | --- |
+| ![generation 1](experiments/evidence/generation_1.png) | ![generation 200](experiments/evidence/generation_200.png) |
+
+Nothing cheated. No gradients. No supervisor. Just a floor of food, a death sentence for standing still, and a mutation operator with commitment issues.
+
 ## Milestone 0 status
 
 The engine is implemented and tested headlessly (12-check suite, fitness demonstrably climbs across generations). All six experiments run, and the live Makie view is smoke-tested across the base, lava, signal, and predation branches.
 
-Next, stop touching infrastructure and start making the little bastards produce **evidence of evolution**: fitness curves, trait distributions, and one glorious GIF showing generation-1 idiots versus generation-200 idiots.
+The evidence package is in: `experiments/the_bastards_evolved.jl` renders fitness curves, gen-1-vs-gen-N trait distributions, a per-tick evolution GIF, and stills. The visuals share one pastel theme (`viz/theme.jl`) across the live view and the evidence plots.
 
 ## Structure
 
@@ -104,8 +128,10 @@ dots-sim/
 │   ├── Simulation.jl   # drive generations
 │   └── DotsSim.jl      # module glue
 ├── experiments/        # one file per stupid problem (filenames stay stupid)
+│   └── evidence/       # generated plots + GIF (run the_bastards_evolved.jl to refresh)
 ├── viz/
-│   └── visualize.jl    # live Makie view (not loaded by the core module)
+│   ├── visualize.jl    # live Makie view (not loaded by the core module)
+│   └── theme.jl        # shared pastel palette for all visuals
 └── test/
     └── runtests.jl
 ```
@@ -113,5 +139,3 @@ dots-sim/
 ## Dependencies
 
 Julia 1.10+. Core stays lean: `StaticArrays`, `Random`, `LinearAlgebra`. Visualization adds `Makie` + `GLMakie`.
-
-> Absolutely vile. Ship it.

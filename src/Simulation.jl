@@ -29,7 +29,9 @@ run_headless(config::SimConfig; generations::Int=200) =
 # of every dot's position/energy and every food's position. Returns the
 # final world plus a NamedTuple of histories. No plotting here (kept
 # Makie-free so headless analysis stays cheap).
-function run_tracked(config::SimConfig{T}; generations::Int=200) where {T}
+function run_tracked(config::SimConfig{T}; generations::Int=200,
+                      record_ticks::Bool=false, tick_gens=(1, generations),
+                      tick_every::Int=2) where {T}
     rng = Xoshiro(12345)
     world = create_world(rng, config)
 
@@ -42,9 +44,25 @@ function run_tracked(config::SimConfig{T}; generations::Int=200) where {T}
     eners = Vector{T}[]
     food  = Vector{SVector{2,T}}[]    # active food positions per gen
 
+    tick_pos   = Dict{Int, Vector{Vector{SVector{2,T}}}}()
+    tick_eners = Dict{Int, Vector{Vector{T}}}()
+    tick_food  = Dict{Int, Vector{Vector{SVector{2,T}}}}()
+    if record_ticks
+        for g in tick_gens
+            tick_pos[g]   = Vector{Vector{SVector{2,T}}}()
+            tick_eners[g] = Vector{Vector{T}}()
+            tick_food[g]  = Vector{Vector{SVector{2,T}}}()
+        end
+    end
+
     for gen in 1:generations
         for t in 1:config.max_ticks
             step_world!(world)
+            if record_ticks && gen in tick_gens && (t % tick_every == 0 || t == config.max_ticks)
+                push!(tick_pos[gen],   [d.pos for d in world.dots])
+                push!(tick_eners[gen], [d.energy for d in world.dots])
+                push!(tick_food[gen],  [f.pos for f in world.food if f.active])
+            end
         end
         fit = [d.fitness for d in world.dots]
         push!(best,  maximum(fit))
@@ -65,6 +83,8 @@ function run_tracked(config::SimConfig{T}; generations::Int=200) where {T}
     end
 
     history = (best=best, avg=avg, alive=alive, traits=traits,
-               pos=pos, eners=eners, food=food)
+               pos=pos, eners=eners, food=food,
+               tick=(gens=tick_gens, every=tick_every, pos=tick_pos,
+                     eners=tick_eners, food=tick_food))
     return world, history
 end

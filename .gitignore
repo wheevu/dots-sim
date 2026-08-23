@@ -10,6 +10,5 @@
 
 # Manifest.toml is intentionally tracked for reproducible environments.
 
-# Generated evidence artifacts (plots / GIFs)
-/evidence/
-experiments/evidence/
+# Evidence artifacts (plots / GIFs) under experiments/evidence/ are tracked so
+# the README renders on GitHub. Regenerate freely; updates show as normal diffs.
