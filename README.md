@@ -125,6 +125,14 @@ Turn predation on and the dots discover that some dots are food. `experiments/th
 
 The dashed line marks the generation a lineage's diet tipped mostly to meat. What actually evolves is a violent equilibrium: across runs the population settles into a band where most survivors are predators and the kill count stays high, generation after generation. It is not the clean cowards-vs-bastards split the M1 sketch promised. The reason is structural and honest: grazing food is a free lunch, so even a killer keeps eating plants, which caps any lineage's meat fraction near 0.5, and the predation pressure is strong enough to wipe out rather than coexist with pure grazers. A real niche split would need a harder constraint (carnivores unable to graze, or much scarcer food), which is M1.5, not M1. Evolution did not make every number go up. It built a permanent war.
 
+## M2 — the dots discover society
+
+Turn signalling on in a food world and the dots invent politics. A dot cooperates by broadcasting a friendly signal and not attacking; it defects by attacking; a friendly signal paired with an attack is a lie. Two cooperators near each other share a synergy bonus; a defector robs any cooperator it meets. `experiments/the_dots_learn_to_lie.jl` runs 600 generations and watches the behaviour mix:
+
+![society: cooperation, defection, and lies](experiments/evidence/society.png)
+
+Cooperation appears first and spreads fast (synergy is worth more than grazing). Then the liars arrive: dots that signal friendly and attack anyway, robbing the trusting. Without memory, a lone cooperator is always exploited and cooperation dies in generation one. So the dots carry a grudge: each dot remembers the bloodline of every partner it met and refuses to cooperate with a lineage that cheated it before. That lineage-level Tit-for-Tat is what lets cooperation survive the invasion. The end state is not utopia and not war: a stable, mixed ecology of cooperators, honest aggressors, and a persistent fraction of liars. Deceit became an evolutionarily stable strategy. Somewhere around generation 14,000, the dots may learn to lie.
+
 ## Structure
 
 ```

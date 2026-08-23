@@ -22,6 +22,7 @@ struct SimConfig{T<:AbstractFloat}
     predation::Bool
     sexual::Bool
     signals::Bool
+    society::Bool
     max_ticks::Int
     dt::T
     width::T
@@ -43,6 +44,11 @@ struct SimConfig{T<:AbstractFloat}
     attack_cost::T
     kill_reward::T
     kill_energy::T
+    social_radius::T
+    social_bonus::T       # energy per tick when two dots mutually cooperate
+    social_bonus_fit::T   # fitness per tick for mutual cooperation
+    social_steal::T       # energy a defector takes from a cooperator it robs
+    social_reward::T      # fitness a defector gains from a successful robbery
     evo::EvoParams{T}
 end
 
@@ -55,6 +61,7 @@ function default_config(;
     predation::Bool=false,
     sexual::Bool=false,
     signals::Bool=false,
+    society::Bool=false,
     max_ticks::Int=300,
     width::Real=T(20),
     height::Real=T(20),
@@ -75,16 +82,26 @@ function default_config(;
     attack_cost::Real=T(0),
     kill_reward::Real=T(2),
     kill_energy::Real=T(1),
+    social_radius::Real=T(1.5),
+    social_bonus::Real=T(0.06),
+    social_bonus_fit::Real=T(0.3),
+    social_steal::Real=T(0.8),
+    social_reward::Real=T(1.0),
     evo::EvoParams=EvoParams{T}(),
 )
+    # Society implies signalling: dots must be able to broadcast and read
+    # each other's signal for cooperation and deception to mean anything.
+    signals = signals || society
     SimConfig{T}(
-        n_dots, n_food, moving_food, lava, predation, sexual, signals,
+        n_dots, n_food, moving_food, lava, predation, sexual, signals, society,
         max_ticks, T(0.05), T(width), T(height),
         T(food_energy), T(start_energy), T(vision_base),
         T(metabolism_base), T(vision_cost), T(aggression_base),
         T(turn_rate), T(accel), T(max_speed), T(eat_radius), T(attack_radius),
         T(lava_damage), T(wall_penalty), T(move_food_speed),
-        T(attack_cost), T(kill_reward), T(kill_energy), evo,
+        T(attack_cost), T(kill_reward), T(kill_energy),
+        T(social_radius), T(social_bonus), T(social_bonus_fit),
+        T(social_steal), T(social_reward), evo,
     )
 end
 
@@ -317,6 +334,72 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
                         d.energy += cfg.kill_energy
                         d.fitness += cfg.kill_reward
                     end
+                end
+            end
+        end
+    end
+
+    if cfg.society
+        # Social resolution. A dot "cooperates" when it broadcasts a friendly
+        # signal (A_SIGNAL > 0) and does not attack; it "defects" when it
+        # attacks (A_ATTACK > 0); a friendly signal paired with an attack is a
+        # lie. Two cooperators near each other split a synergy bonus; a
+        # defector robs a cooperator it is near, gaining energy and fitness.
+        #
+        # Reciprocity: a dot remembers the lineage of every partner it has met.
+        # If a dot wants to cooperate but knows the partner's lineage has
+        # cheated it before, it punishes instead (attacks). This is what lets
+        # cooperation bootstrap at all: without memory, a lone cooperator is
+        # always robbed and dies, so defection wins from generation one.
+        function bump!(d::Dot, lin::Int, delta::Float64)
+            d.trust[lin] = clamp(get(d.trust, lin, 0.0) + delta, -2.0, 2.0)
+        end
+        for i in 1:n
+            di = world.dots[i]; di.alive || continue
+            ai = di.last_actions
+            lin_i = di.genome.lineage
+            brain_coop_i = ai[A_SIGNAL] > 0 && ai[A_ATTACK] <= 0
+            brain_def_i  = ai[A_ATTACK] > 0
+            brain_lie_i  = ai[A_SIGNAL] > 0 && ai[A_ATTACK] > 0
+            for j in (i+1):n
+                dj = world.dots[j]; dj.alive || continue
+                norm(dj.pos - di.pos) > cfg.social_radius && continue
+                aj = dj.last_actions
+                lin_j = dj.genome.lineage
+                brain_coop_j = aj[A_SIGNAL] > 0 && aj[A_ATTACK] <= 0
+                brain_def_j  = aj[A_ATTACK] > 0
+                brain_lie_j  = aj[A_SIGNAL] > 0 && aj[A_ATTACK] > 0
+                # Memory can override a cooperative intent into punishment.
+                coop_i = brain_coop_i && get(di.trust, lin_j, 0.0) > -0.5
+                coop_j = brain_coop_j && get(dj.trust, lin_i, 0.0) > -0.5
+                defect_i = brain_def_i || (brain_coop_i && get(di.trust, lin_j, 0.0) <= -0.5)
+                defect_j = brain_def_j || (brain_coop_j && get(dj.trust, lin_i, 0.0) <= -0.5)
+                if coop_i && coop_j
+                    di.energy += cfg.social_bonus
+                    dj.energy += cfg.social_bonus
+                    di.fitness += cfg.social_bonus_fit
+                    dj.fitness += cfg.social_bonus_fit
+                    di.coop_count += 1
+                    dj.coop_count += 1
+                    bump!(di, lin_j, 1.0); bump!(dj, lin_i, 1.0)
+                elseif defect_i && coop_j
+                    di.energy += cfg.social_steal
+                    dj.energy -= cfg.social_steal * T(0.6)
+                    di.fitness += cfg.social_reward
+                    di.defect_count += 1
+                    if brain_lie_i
+                        di.lie_count += 1
+                    end
+                    bump!(dj, lin_i, -1.0); bump!(di, lin_j, 1.0)
+                elseif coop_i && defect_j
+                    dj.energy += cfg.social_steal
+                    di.energy -= cfg.social_steal * T(0.6)
+                    dj.fitness += cfg.social_reward
+                    dj.defect_count += 1
+                    if brain_lie_j
+                        dj.lie_count += 1
+                    end
+                    bump!(di, lin_j, -1.0); bump!(dj, lin_i, 1.0)
                 end
             end
         end
