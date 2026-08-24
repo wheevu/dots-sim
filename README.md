@@ -143,7 +143,13 @@ They age, they die, their bodies remain. Then somebody realizes the bodies are f
 
 The arc: early generations die on schedule in droves and somebody discovers the dead are edible, with a brief feast era while corpses are everywhere. Then evolution notices that not dying is worth paying upkeep for. The mean longevity gene climbs from its starting 1.0 toward ~1.7, most dots now outlive the horizon, the corpse supply dries up, and scavenging settles into a lean permanent niche fed by the few who still starve. Evolution did not abolish death. It rationed it.
 
-Still ahead: M3.5, cannibalism - predators who learn that prey is a renewable resource they can farm with violence.
+## M3.5 — the dots discover cannibalism
+
+Turn predation and death on at once and the two experiments collide. When a killer's victim dies it leaves a carcass carrying body mass, so a predator can eat what it killed. A corpse holds energy, so killing becomes farming: you make the food, then you eat the food. `experiments/the_dots_discover_cannibalism.jl` runs 600 generations with both systems live:
+
+![cannibalism: kills, corpse eaten, evolved aggression, meat share](experiments/evidence/cannibalism.png)
+
+Predation is the engine: the aggression gene climbs from ~0.7 to saturate near the 3.0 ceiling, and kills are the steady currency of the world. Critically, corpses eaten tracks kills nearly one-for-one, meaning predators are not just killing - they are eating their own kills and the dead they leave behind. The subtle part: with abundant plants, corpse meat stays only a few percent of the total calorie budget. Cannibalism is a persistent, reliable niche, not the main dish. Evolution found a way to feed itself with violence, and it was not the cheapest way to feed, so it never fully took over.
 
 ## Structure
 

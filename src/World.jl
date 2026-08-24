@@ -450,6 +450,8 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
             c.energy -= cfg.corpse_decay
             c.energy <= 0 && (c.active = false)
         end
+        # keep the array bounded to bodies still worth sniffing
+        filter!(c -> c.active, world.corpses)
     end
 
     if cfg.predation

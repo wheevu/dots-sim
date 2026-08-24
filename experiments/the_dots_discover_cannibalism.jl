@@ -15,7 +15,7 @@ using Makie, GLMakie, Statistics, Random
 include("../viz/theme.jl")
 
 # --- knobs -------------------------------------------------------------
-N_DOTS  = 150
+N_DOTS  = 200
 N_FOOD  = 120
 N_GENS  = 600
 OUT_DIR = joinpath(@__DIR__, "evidence")
@@ -24,8 +24,8 @@ OUT_DIR = joinpath(@__DIR__, "evidence")
 mkpath(OUT_DIR)
 cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD,
                      death=true, predation=true,
-                     aggression_base=0.0, lifespan_base=200, max_ticks=300,
-                     kill_reward=1.8, kill_energy=1.0, attack_cost=0.01)
+                     aggression_base=0.0, lifespan_base=300, max_ticks=300,
+                     kill_reward=1.8, kill_energy=1.5, attack_cost=0.001)
 
 println("running $N_GENS generations of cannibalism...")
 
