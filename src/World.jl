@@ -58,6 +58,7 @@ struct SimConfig{T<:AbstractFloat}
     social_reward::T      # fitness a defector gains from a successful robbery
     lifespan_base::T      # ticks a dot with longevity=1.0 can live (death exp.)
     corpse_decay::T       # energy a corpse bleeds per tick (death exp.)
+    corpse_body::T       # body mass a fresh carcass carries (death exp.)
     evo::EvoParams{T}
 end
 
@@ -99,6 +100,7 @@ function default_config(;
     social_reward::Real=T(1.0),
     lifespan_base::Real=T(300),
     corpse_decay::Real=T(0.02),
+    corpse_body::Real=T(1),
     evo::EvoParams=EvoParams{T}(),
 )
     # Society implies signalling: dots must be able to broadcast and read
@@ -115,7 +117,7 @@ function default_config(;
         T(attack_cost), T(kill_reward), T(kill_energy),
         T(social_radius), T(social_bonus), T(social_bonus_fit),
         T(social_steal), T(social_reward),
-        T(lifespan_base), T(corpse_decay), evo,
+        T(lifespan_base), T(corpse_decay), T(corpse_body), evo,
     )
 end
 
@@ -171,7 +173,10 @@ function drop_corpse!(world::World{T}, d::Dot{T}) where {T}
     world.config.death || return
     d.corpse_spawned && return
     d.corpse_spawned = true
-    push!(world.corpses, Corpse{T}(d.pos, max(d.energy, zero(T)), true))
+    # A carcass is worth eating whatever the victim's bank balance was: it
+    # carries its body mass on top of any leftover energy. This is what lets
+    # a predator's kill become its own next meal (cannibalism / farming).
+    push!(world.corpses, Corpse{T}(d.pos, max(d.energy, zero(T)) + world.config.corpse_body, true))
     return
 end
 

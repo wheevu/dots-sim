@@ -73,6 +73,14 @@ using Random, StaticArrays, LinearAlgebra
         @test length(world.corpses) == aged + starved   # every body remains
     end
 
+    @testset "corpses carry body mass, not the victim's bank balance" begin
+        cfg = default_config(; death=true, corpse_body=2.0f0)
+        w = create_world(Xoshiro(33), cfg)
+        w.dots[1].energy = -3.0f0        # starved to death
+        drop_corpse!(w, w.dots[1])
+        @test w.corpses[1].energy ≈ 2.0f0   # body mass independent of life energy
+    end
+
     # Deterministic society mechanics: place two dots, dictate their
     # actions, resolve one social step, check the ledger.
     function social_pair(rng; lineage_a=1, lineage_b=2)
