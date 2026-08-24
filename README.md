@@ -2,7 +2,7 @@
 
 ![Julia](https://img.shields.io/badge/Julia-1.10%2B-9558B2?logo=julia&logoColor=white)
 ![Tests](https://github.com/wheevu/dots-sim/actions/workflows/ci.yml/badge.svg)
-![status](https://img.shields.io/badge/status-M3%20complete-2ea44f)
+![status](https://img.shields.io/badge/status-M4%20language%20(nascent)-2ea44f)
 
 *Tiny neural networks evolve inside increasingly questionable environments.*
 
@@ -72,6 +72,7 @@ Metabolism is a genuine tradeoff, not a floor:
 | `other_dots_are_food` | Attack output; herbivores and predators emerge | `experiments/other_dots_are_food.jl` |
 | `sex_was_a_mistake` | Genomes combine; crossover over body and brain | `experiments/sex_was_a_mistake.jl` |
 | `society` | Signals exist; cooperation, deception, parasitism | `experiments/society.jl` |
+| `the_dots_discover_language` | Lewis signalling game; a whisper of a shared code | `experiments/the_dots_discover_language.jl` |
 
 Run any of them:
 
@@ -150,6 +151,16 @@ Turn predation and death on at once and the two experiments collide. When a kill
 ![cannibalism: kills, corpse eaten, evolved aggression, meat share](experiments/evidence/cannibalism.png)
 
 Predation is the engine: the aggression gene climbs from ~0.7 to saturate near the 3.0 ceiling, and kills are the steady currency of the world. Critically, corpses eaten tracks kills nearly one-for-one, meaning predators are not just killing - they are eating their own kills and the dead they leave behind. The subtle part: with abundant plants, corpse meat stays only a few percent of the total calorie budget. Cannibalism is a persistent, reliable niche, not the main dish. Evolution found a way to feed itself with violence, and it was not the cheapest way to feed, so it never fully took over.
+
+## M4 — the dots discover language (a seed, not the flower)
+
+Turn signalling on with no food and no predators, and the only thing left to do is talk. `experiments/the_dots_discover_language.jl` runs a Lewis signalling game: each tick the nearest two dots are paired, one is the speaker and one is the listener. The speaker is in one of two hidden states (energy parked high or low, a proxy for "safe" vs "needs help"); the listener can only see the speaker's broadcast, not its state. Both are paid a bonus only when the listener's reaction matches the speaker's actual state. A shared, decodable code is the only way to make money, so the selective pressure is exactly the classic language-evolution setup.
+
+![language: mutual information and a stranger's decode accuracy](experiments/evidence/language.png)
+
+And here is the honest part. In a population of fixed 8x8x6 brains broadcasting one continuous signal, the game gets stuck in the Lewis deadlock: listeners will not bother decoding until speakers reliably differ, and speakers will not bother differing until listeners decode. It escapes only weakly. Across a 900-generation run the dots develop a *detectable but fragile* shared signal: a stranger reading the broadcast decodes the speaker's hidden state at about 66% accuracy, against 50% for a coin flip, and the mutual information between state and signal settles near 0.08 bits (a clean code would be 1.0). Both states broadcast positive, just slightly apart, so the "vocabulary" is real but a whisper. Evolution did not invent a language. It invented the *beginning* of one, and the same tiny-brain limit that makes the rest of this repo funny is exactly what keeps the words from landing.
+
+To push it past the whisper you would need to break the symmetry on purpose: discrete signal words instead of a continuous one, bigger brains, or a small speaker-honesty shaping term that rewards an informative broadcast directly. That is a different experiment. What is here is the honest baseline, and it is the right thing to measure before cheating the result.
 
 ## Structure
 

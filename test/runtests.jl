@@ -142,4 +142,59 @@ using Random, StaticArrays, LinearAlgebra
         @test get(w.dots[1].trust, 2, 0.0) <= -0.5   # punished dot holds a grudge too
         @test get(w.dots[2].trust, 1, 0.0) >= 0.0    # robber's opinion of victim rose
     end
+
+    # Deterministic language mechanics: two dots, a hidden state, a broadcast,
+    # a reaction. resolve_language! is the whole game in one step.
+    @testset "language implies signals" begin
+        @test default_config(; language=true).signals == true
+    end
+
+    @testset "language: a correctly-read broadcast pays both" begin
+        cfg = default_config(; n_dots=8, n_food=0, language=true,
+                             signal_radius=4.0f0, comm_bonus=0.15f0)
+        w = create_world(Xoshiro(77), cfg)
+        for d in w.dots
+            d.pos = SVector{2,Float32}(10, 10)
+            d.energy = Float32(5)          # mid -> neutral by default
+        end
+        # speaker (3) is safe and vocalizes +0.9; listener (4) reacts by
+        # accelerating hard (the correct reaction for SAFE).
+        w.dots[3].pos = SVector{2,Float32}(1, 1); w.dots[3].energy = Float32(10)
+        w.dots[3].signal = 0.9f0
+        w.dots[4].pos = SVector{2,Float32}(2, 1)
+        a = MVector{OUT_ACTIONS,Float32}(zeros(Float32, OUT_ACTIONS)); a[A_ACCEL] = 1.0f0
+        w.dots[4].last_actions = SVector(a)
+        resolve_language!(w)
+        @test w.dots[3].comm_send == 1
+        @test w.dots[4].comm_recv == 1
+        @test w.dots[3].fitness ≈ cfg.comm_bonus
+        @test w.dots[4].fitness ≈ cfg.comm_bonus
+    end
+
+    @testset "language: a wrong reaction earns nothing" begin
+        cfg = default_config(; n_dots=8, n_food=0, language=true,
+                             signal_radius=4.0f0, comm_bonus=0.15f0)
+        w = create_world(Xoshiro(78), cfg)
+        for d in w.dots
+            d.pos = SVector{2,Float32}(10, 10)
+            d.energy = Float32(5)
+        end
+        w.dots[3].pos = SVector{2,Float32}(1, 1); w.dots[3].energy = Float32(10)
+        w.dots[3].signal = 0.9f0
+        w.dots[4].pos = SVector{2,Float32}(2, 1)
+        a = MVector{OUT_ACTIONS,Float32}(zeros(Float32, OUT_ACTIONS)); a[A_ACCEL] = 0.0f0
+        w.dots[4].last_actions = SVector(a)   # safe speaker wants activity; listener idle -> wrong
+        resolve_language!(w)
+        @test w.dots[3].comm_send == 0
+        @test w.dots[4].comm_recv == 0
+        @test w.dots[3].fitness == 0
+        @test w.dots[4].fitness == 0
+    end
+
+    @testset "language config runs" begin
+        cfg = default_config(; n_dots=40, n_food=40, language=true,
+                             predation=true, max_ticks=60)
+        world = run_headless(cfg; generations=10)
+        @test world.generation == 11
+    end
 end

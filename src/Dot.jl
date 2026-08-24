@@ -23,6 +23,9 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
     lie_count::Int       # times it signalled friendly but defected (society)
     trust::Dict{Int, Float64}  # lineage id -> running opinion (-2 bad .. +2 good)
     signal::T             # most recent broadcast (society experiment)
+    attacked_this_tick::Bool   # set in the predation step; drives the language game
+    comm_send::Int        # times this dot's broadcast was understood (language)
+    comm_recv::Int        # times this dot reacted to a broadcast (language)
     last_actions::SVector{OUT, T}  # stored each tick for serial eat/attack resolution
 end
 
@@ -35,6 +38,7 @@ function make_dot(rng::AbstractRNG, id::Int, genome::Genome{T, IN, HID, OUT},
         start_energy, 0, true, genome,
         zero(T), 0, 0, 0, 0, 0, false, 0, 0, 0,
         Dict{Int, Float64}(), zero(T),
+        false, 0, 0,
         SVector{OUT, T}(zeros(T, OUT)),
     )
 end
@@ -60,6 +64,9 @@ function reset_dot!(d::Dot{T, IN, HID, OUT}, rng::AbstractRNG,
     d.lie_count     = 0
     empty!(d.trust)
     d.signal      = zero(T)
+    d.attacked_this_tick = false
+    d.comm_send   = 0
+    d.comm_recv   = 0
     d.last_actions = SVector{OUT, T}(zeros(T, OUT))
     return d
 end

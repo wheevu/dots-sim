@@ -30,6 +30,9 @@ struct SimConfig{T<:AbstractFloat}
     signals::Bool
     society::Bool
     death::Bool
+    language::Bool       # broadcast channel becomes a learned vocabulary
+    signal_radius::T     # how far a vocalization carries (language exp.)
+    comm_bonus::T        # fitness to both speaker and listener on a hit
     max_ticks::Int
     dt::T
     width::T
@@ -73,6 +76,9 @@ function default_config(;
     signals::Bool=false,
     society::Bool=false,
     death::Bool=false,
+    language::Bool=false,
+    signal_radius::Real=T(4),
+    comm_bonus::Real=T(0.15),
     max_ticks::Int=300,
     width::Real=T(20),
     height::Real=T(20),
@@ -105,10 +111,11 @@ function default_config(;
 )
     # Society implies signalling: dots must be able to broadcast and read
     # each other's signal for cooperation and deception to mean anything.
-    signals = signals || society
+    # Language is built on the same channel, so it implies it too.
+    signals = signals || society || language
     SimConfig{T}(
         n_dots, n_food, moving_food, lava, predation, sexual, signals, society,
-        death,
+        death, language, T(signal_radius), T(comm_bonus),
         max_ticks, T(0.05), T(width), T(height),
         T(food_energy), T(start_energy), T(vision_base),
         T(metabolism_base), T(vision_cost), T(aggression_base),
@@ -247,6 +254,23 @@ function sense(world::World{T,IN,HID,OUT}, dot::Dot{T,IN,HID,OUT},
     else
         s[S_ENEMY_SIN] = zero(T); s[S_ENEMY_COS] = zero(T); s[S_SIGNAL] = zero(T)
     end
+    # Language mode: the broadcast travels further than sight. The listener
+    # perceives the signal of its NEAREST neighbour (the same dot it gets a
+    # bearing to via S_ENEMY), if that neighbour is actually vocalizing. This
+    # keeps perception and the scoring game consistent: the dot you can see is
+    # the dot you are talking to.
+    if cfg.language
+        bs = 0; bsd = typemax(T)
+        for j in eachindex(world.dots)
+            j == dot.id && continue
+            o = world.dots[j]; o.alive || continue
+            dd = norm(pos_snap[j] - dot.pos)
+            if dd < bsd && dd <= cfg.signal_radius
+                bsd = dd; bs = j
+            end
+        end
+        s[S_SIGNAL] = (bs == 0 || abs(sig_snap[bs]) < T(0.05)) ? zero(T) : sig_snap[bs]
+    end
     mw = min(dot.pos[1], cfg.width - dot.pos[1], dot.pos[2], cfg.height - dot.pos[2])
     s[S_WALL_DIST] = clamp(mw / (T(0.5) * min(cfg.width, cfg.height)), T(0), T(1))
     s[S_ENERGY] = clamp(dot.energy / cfg.start_energy, T(0), T(1))
@@ -364,9 +388,87 @@ function resolve_social!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     return world
 end
 
+# M4: the dots discover language. A Lewis signaling game played over the
+# single broadcast channel. Each dot privately knows its own situation
+# (thriving / struggling / under attack) but its neighbours cannot see that
+# - they only receive its broadcast signal. If a listener reacts in the way
+# that fits the speaker's hidden situation, BOTH earn a small bonus. Under
+# that pressure a shared, arbitrary code crystallizes: the population agrees
+# on which signal value means which state, and which reaction to make. That
+# agreement - not any single dot's reflex - is the language. Kept as its own
+# function so the mechanism is deterministically testable.
+#
+# The listener is paired with its NEAREST neighbour, because that is the only
+# dot whose bearing it can perceive (S_ENEMY). So the listener knows where
+# the speaker is, but not the speaker's hidden state - only the broadcast can
+# reveal that. Decoding the signal is therefore load-bearing: there is no
+# cheaper cue. The desired reaction is spatial and relative to the speaker,
+# so it cannot be faked by the listener's own private needs.
+#
+# Private situation of a dot, readable only by the simulation (never by the
+# dot's own brain). 0 = neutral (no game), 1 = safe/thriving, 2 = weak/struggling.
+function lang_context(d::Dot{T}, cfg::SimConfig{T}) where {T}
+    e = d.energy
+    if e > T(0.55) * cfg.start_energy
+        return 1
+    elseif e < T(0.4) * cfg.start_energy
+        return 2
+    else
+        return 0
+    end
+end
+
+function resolve_language!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
+    cfg = world.config
+    n = length(world.dots)
+    for j in 1:n
+        dj = world.dots[j]; dj.alive || continue
+        # Nearest other alive dot within signal_radius: the one the listener
+        # can perceive (S_ENEMY gives its bearing, S_SIGNAL its broadcast).
+        bi = 0; bd = typemax(T)
+        for i in 1:n
+            i == j && continue
+            o = world.dots[i]; o.alive || continue
+            dd = norm(o.pos - dj.pos)
+            if dd < bd && dd <= cfg.signal_radius
+                bd = dd; bi = i
+            end
+        end
+        bi == 0 && continue
+        speaker = world.dots[bi]
+        abs(speaker.signal) < T(0.05) && continue   # silent neighbour: nothing to decode
+        ctx = lang_context(speaker, cfg)
+        ctx == 0 && continue            # neutral speaker: no communication game
+        # Listener's reaction is how hard it is accelerating (its broadcast
+        # behaviour). The desired reaction per context:
+        #   SAFE(1) -> be active   (high acceleration)
+        #   WEAK(2) -> be cautious (low acceleration)
+        # With exogenous, independent sender states this is not confounded by
+        # the listener's own situation, so decoding the signal is the only way
+        # to react correctly. The match is smooth, so even a partial correct
+        # reaction pays and the pressure actually selects for the code.
+        accel = clamp(dj.last_actions[A_ACCEL], T(0), T(1))
+        if ctx == 1
+            match = clamp((accel - T(0.5)) / T(0.5), T(0), T(1))
+        else
+            match = clamp((T(0.5) - accel) / T(0.5), T(0), T(1))
+        end
+        match <= T(0) && continue
+        gain = cfg.comm_bonus * match
+        speaker.fitness += gain
+        dj.fitness      += gain
+        speaker.comm_send += 1
+        dj.comm_recv    += 1
+    end
+    return world
+end
+
 function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     cfg = world.config
     n = length(world.dots)
+    for d in world.dots
+        d.attacked_this_tick = false
+    end
     pos_snap = [d.pos for d in world.dots]
     sig_snap = [d.signal for d in world.dots]
 
@@ -481,6 +583,7 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
                 if dmg > 0
                     before = victim.energy
                     victim.energy -= dmg
+                    victim.attacked_this_tick = true
                     d.fitness += T(0.5) * d.genome.aggression
                     if before > 0 && victim.energy <= 0 && victim.alive
                         victim.alive = false
@@ -496,6 +599,7 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     end
 
     cfg.society && resolve_social!(world)
+    cfg.language && resolve_language!(world)
 
     if cfg.lava
         for d in world.dots
