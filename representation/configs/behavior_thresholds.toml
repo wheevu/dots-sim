@@ -1,0 +1,67 @@
+# Frozen behavioral category thresholds for dots-sim representation.
+#
+# These thresholds were set BEFORE inspecting any results. They are derived by
+# reasoning about plausible per-tick event frequencies in a dots simulation
+# (trajectories span up to a few hundred ticks; most event columns are sparse
+# deltas). Continuous descriptors are primary; the categories below are posthoc,
+# interpretive buckets. They are NOT tuned on embeddings, latent spaces, or any
+# downstream metric.
+version = "1.0.0"
+schema_version = 1
+
+rationale = """
+Fixed thresholds frozen prior to any results inspection. Continuous descriptors
+(per-step rates and shares) are the primary analytic objects. Categories are
+posthoc interpretive buckets used only for grouping and retrieval diagnostics.
+
+Values are chosen from domain reasoning: a trajectory of ~100-300 ticks where
+events such as attacks, cooperation, deception, and corpse consumption are
+sparse per-tick deltas. A per-step rate of 0.05 means ~5-15 such events over a
+lifetime, which is non-trivial for rare social events. Food dependence is a
+share in [0,1]; 0.8 marks a clearly herbivorous intake profile. Deception is
+the rarest and most diagnostic event, so its high bar is low in absolute rate
+but gated by a high deception-share-of-defection to avoid mislabeling rare
+noise as lying.
+
+Precedence is explicit: deception > aggression > scavenging > grazing >
+cooperation > mixed, because the rarer/more distinctive behaviors should win
+ties over the more common baseline behaviors.
+"""
+
+[thresholds]
+# per-step event rates (sum lifetime events / observed steps)
+cooperation_rate_high = 0.05
+deception_rate_high = 0.02
+deception_rate_low = 0.005
+attack_rate_high = 0.05
+attack_rate_low = 0.01
+corpse_consumption_rate_high = 0.02
+corpse_consumption_rate_low = 0.005
+defection_rate_high = 0.03
+
+# shares in [0,1]
+food_dependence_high = 0.80
+food_dependence_mid = 0.50
+deception_share_of_defection = 0.50   # deception / (deception + defection)
+cooperation_share_high = 0.50
+
+# posthoc M1 refinement
+deception_rate_nontrivial = 0.005
+
+[category_precedence]
+order = [
+    "predominantly_deceptive",
+    "predominantly_aggressive",
+    "predominantly_scavenging",
+    "predominantly_grazing",
+    "predominantly_cooperative",
+    "mixed_strategy",
+]
+
+[posthoc_m1]
+note = """
+liar        : nontrivial deception rate AND high deception share of defection
+honest_cooperator : high cooperation rate AND low deception
+aggressor   : attacks/defections present but NOT a liar
+other       : everything else
+"""

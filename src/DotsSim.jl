@@ -61,7 +61,7 @@ include("Simulation.jl")
 
 export Brain, Genome, Dot, World, Food, LavaPatch, Corpse, SimConfig, EvoParams,
        think, mutate, crossover, random_brain, random_genome,
-       make_dot, reset_dot!,
+       make_dot, reset_dot!, TraceFrame,
         create_world, step_world!, resolve_social!, resolve_language!, sense, act!, nearest_food,
         drop_corpse!, lifespan_of, lang_context,
         next_generation!, default_config, run_simulation, run_headless, run_tracked,

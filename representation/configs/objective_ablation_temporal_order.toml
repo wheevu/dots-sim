@@ -1,0 +1,49 @@
+# Objective ablation: TEMPORAL ORDER ONLY.
+# Derived from milestone1.toml; only [objectives] changes. All other
+# sections identical to milestone1.toml. Contrastive disabled.
+# Temporal-order objective predicts the correct ordering of two window
+# segments; isolated here to measure its standalone contribution.
+
+[model]
+d_model = 64
+n_layers = 2
+n_heads = 4
+embedding_dim = 64
+window = 128
+stride = 64
+batch_size = 64
+
+[training]
+seed = 12345
+deterministic = true
+epochs = 50
+learning_rate = 1.0e-3
+optimizer = "adam"
+weight_decay = 1.0e-5
+
+[objectives]
+masked_reconstruction = 0.0
+masked_sensor_weight = 0.0
+masked_action_weight = 0.0
+next_step = 0.0
+temporal_order = 1.0
+contrastive = 0.0
+
+[features]
+allowlist = [
+    "sensors",
+    "actions",
+    "energy",
+    "movement_delta",
+    "interaction_event",
+    "emitted_signal",
+]
+exclude = [
+    "genome",
+    "lineage",
+    "experiment",
+    "static_environment",
+]
+
+[dataset]
+normalize = "train_only"

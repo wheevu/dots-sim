@@ -463,20 +463,78 @@ function resolve_language!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     return world
 end
 
-function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
+# Immutable/copy snapshot of one completed tick, handed to a passive trace
+# observer. `sensors` / `actions` are the START-OF-TICK decision that drove
+# the transition; the remaining fields are the POST-TICK state and per-tick
+# event deltas. The observer is invoked serially (never from a worker
+# thread), so this data is safe to read after the tick has fully settled.
+struct TraceFrame{T}
+    timestep::Int
+    generation::Int
+    n::Int
+    alive_start::Vector{Bool}
+    sensors::Matrix{T}        # n x IN : start-of-tick sensor vector
+    actions::Matrix{T}        # n x OUT: start-of-tick raw brain actions
+    pos::Matrix{T}            # n x 2  : post-tick position
+    vel::Matrix{T}            # n x 2  : post-tick velocity
+    heading::Vector{T}
+    energy::Vector{T}
+    age::Vector{Int}
+    alive_after::Vector{Bool}
+    cause::Vector{Int}        # 0 alive, 1 starved, 2 killed, 3 old age
+    signal::Vector{T}         # post-tick broadcast
+    # per-tick event deltas (this tick only, not lifetime totals)
+    attacks_attempted::Vector{Int}
+    attacks_received::Vector{Int}
+    food_eaten::Vector{Int}
+    corpse_consumption::Vector{Int}
+    cooperation_interactions::Vector{Int}
+    defection_interactions::Vector{Int}
+    deception_interactions::Vector{Int}
+    kills::Vector{Int}
+    # start-of-tick neighbour statistics (other alive agents, tick start)
+    nearby_count::Vector{Int}           # within effective vision
+    nearby_social_count::Vector{Int}    # within social_radius
+    nearby_mean_distance::Vector{T}
+    nearby_min_distance::Vector{T}
+    nearby_mean_energy::Vector{T}
+    nearby_mean_signal::Vector{T}
+end
+
+function step_world!(world::World{T,IN,HID,OUT}; observer=nothing) where {T,IN,HID,OUT}
     cfg = world.config
     n = length(world.dots)
     for d in world.dots
         d.attacked_this_tick = false
+        d.attacks_attempted = 0
+        d.attacks_received  = 0
     end
-    pos_snap = [d.pos for d in world.dots]
-    sig_snap = [d.signal for d in world.dots]
+    pos_snap    = [d.pos for d in world.dots]
+    sig_snap    = [d.signal for d in world.dots]
+    energy_snap = [d.energy for d in world.dots]
+    alive_start = [d.alive for d in world.dots]
+    # Pre-tick lifetime counters, so the observer can report per-tick deltas.
+    pre_food  = [d.food_eaten for d in world.dots]
+    pre_kills = [d.kills for d in world.dots]
+    pre_scav  = [d.scavenged for d in world.dots]
+    pre_coop  = [d.coop_count for d in world.dots]
+    pre_def   = [d.defect_count for d in world.dots]
+    pre_lie   = [d.lie_count for d in world.dots]
+
+    want_trace   = observer !== nothing
+    sensors_snap = want_trace ? Matrix{T}(undef, n, IN)  : nothing
+    actions_snap = want_trace ? Matrix{T}(undef, n, OUT) : nothing
 
     Threads.@threads for i in 1:n
         d = world.dots[i]
         d.alive || continue
         sensors = sense(world, d, pos_snap, sig_snap)
         actions = think(d.genome.brain, sensors)
+        if want_trace
+            @inbounds for k in 1:IN;  sensors_snap[i, k] = sensors[k]; end
+            @inbounds for k in 1:OUT; actions_snap[i, k] = actions[k]; end
+        end
+        d.attacks_attempted = actions[A_ATTACK] > 0 ? 1 : 0
         act!(world, d, actions)
     end
 
@@ -584,6 +642,7 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
                     before = victim.energy
                     victim.energy -= dmg
                     victim.attacked_this_tick = true
+                    victim.attacks_received += 1   # bookkeeping: a real damaging hit
                     d.fitness += T(0.5) * d.genome.aggression
                     if before > 0 && victim.energy <= 0 && victim.alive
                         victim.alive = false
@@ -628,5 +687,92 @@ function step_world!(world::World{T,IN,HID,OUT}) where {T,IN,HID,OUT}
     end
 
     world.tick += 1
+
+    if want_trace
+        frame = make_trace_frame(world, world.tick, world.generation,
+                                 pos_snap, sig_snap, energy_snap, alive_start,
+                                 sensors_snap, actions_snap,
+                                 pre_food, pre_kills, pre_scav,
+                                 pre_coop, pre_def, pre_lie)
+        observer(world, frame)
+    end
     return world
+end
+
+# Assemble the per-tick TraceFrame. Pure reads only; no RNG, no mutation,
+# so calling this never perturbs the simulation or its determinism.
+function make_trace_frame(world::World{T,IN,HID,OUT}, timestep::Int, generation::Int,
+                          pos_snap, sig_snap, energy_snap, alive_start,
+                          sensors_snap, actions_snap,
+                          pre_food, pre_kills, pre_scav,
+                          pre_coop, pre_def, pre_lie) where {T,IN,HID,OUT}
+    cfg = world.config
+    n = length(world.dots)
+    nearby_count       = zeros(Int, n)
+    nearby_social_count= zeros(Int, n)
+    nearby_mean_dist   = zeros(T, n)
+    nearby_min_dist    = zeros(T, n)
+    nearby_mean_energy = zeros(T, n)
+    nearby_mean_signal = zeros(T, n)
+    for i in 1:n
+        alive_start[i] || continue
+        di = world.dots[i]
+        ev = di.genome.vision * cfg.vision_base
+        sr = cfg.social_radius
+        cnt = 0; scnt = 0; sdist = zero(T); mind = typemax(T); sener = zero(T); ssig = zero(T)
+        for j in 1:n
+            j == i && continue
+            alive_start[j] || continue
+            d = norm(pos_snap[j] - pos_snap[i])
+            if d <= ev
+                cnt += 1
+                sdist += d
+                d < mind && (mind = d)
+                sener += energy_snap[j]
+                ssig  += sig_snap[j]
+            end
+            d <= sr && (scnt += 1)
+        end
+        nearby_count[i] = cnt
+        nearby_social_count[i] = scnt
+        if cnt > 0
+            nearby_mean_dist[i]   = sdist / cnt
+            nearby_min_dist[i]    = mind
+            nearby_mean_energy[i] = sener / cnt
+            nearby_mean_signal[i] = ssig  / cnt
+        end
+    end
+
+    pos_mat = Matrix{T}(undef, n, 2)
+    vel_mat = Matrix{T}(undef, n, 2)
+    heading_v = Vector{T}(undef, n)
+    energy_v  = Vector{T}(undef, n)
+    age_v     = Vector{Int}(undef, n)
+    alive_after = Vector{Bool}(undef, n)
+    cause_v   = Vector{Int}(undef, n)
+    signal_v  = Vector{T}(undef, n)
+    for i in 1:n
+        d = world.dots[i]
+        pos_mat[i, 1] = d.pos[1]; pos_mat[i, 2] = d.pos[2]
+        vel_mat[i, 1] = d.vel[1]; vel_mat[i, 2] = d.vel[2]
+        heading_v[i] = d.heading; energy_v[i] = d.energy; age_v[i] = d.age
+        alive_after[i] = d.alive; cause_v[i] = d.cause; signal_v[i] = d.signal
+    end
+
+    att_att = [d.attacks_attempted for d in world.dots]
+    att_rec = [d.attacks_received  for d in world.dots]
+    food_d  = [world.dots[i].food_eaten  - pre_food[i]  for i in 1:n]
+    scav_d  = [world.dots[i].scavenged   - pre_scav[i]  for i in 1:n]
+    coop_d  = [world.dots[i].coop_count  - pre_coop[i]  for i in 1:n]
+    def_d   = [world.dots[i].defect_count - pre_def[i]  for i in 1:n]
+    lie_d   = [world.dots[i].lie_count    - pre_lie[i]  for i in 1:n]
+    kill_d  = [world.dots[i].kills        - pre_kills[i] for i in 1:n]
+
+    return TraceFrame{T}(
+        timestep, generation, n, alive_start, sensors_snap, actions_snap,
+        pos_mat, vel_mat, heading_v, energy_v, age_v, alive_after, cause_v, signal_v,
+        att_att, att_rec, food_d, scav_d, coop_d, def_d, lie_d, kill_d,
+        nearby_count, nearby_social_count, nearby_mean_dist, nearby_min_dist,
+        nearby_mean_energy, nearby_mean_signal,
+    )
 end

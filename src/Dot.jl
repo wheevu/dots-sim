@@ -26,6 +26,8 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
     attacked_this_tick::Bool   # set in the predation step; drives the language game
     comm_send::Int        # times this dot's broadcast was understood (language)
     comm_recv::Int        # times this dot reacted to a broadcast (language)
+    attacks_attempted::Int   # raw A_ATTACK > 0 emitted this tick (bookkeeping only)
+    attacks_received::Int    # actual positive-damage hits taken this tick (bookkeeping only)
     last_actions::SVector{OUT, T}  # stored each tick for serial eat/attack resolution
 end
 
@@ -38,7 +40,7 @@ function make_dot(rng::AbstractRNG, id::Int, genome::Genome{T, IN, HID, OUT},
         start_energy, 0, true, genome,
         zero(T), 0, 0, 0, 0, 0, false, 0, 0, 0,
         Dict{Int, Float64}(), zero(T),
-        false, 0, 0,
+        false, 0, 0, 0, 0,
         SVector{OUT, T}(zeros(T, OUT)),
     )
 end
@@ -67,6 +69,8 @@ function reset_dot!(d::Dot{T, IN, HID, OUT}, rng::AbstractRNG,
     d.attacked_this_tick = false
     d.comm_send   = 0
     d.comm_recv   = 0
+    d.attacks_attempted = 0
+    d.attacks_received  = 0
     d.last_actions = SVector{OUT, T}(zeros(T, OUT))
     return d
 end

@@ -1,0 +1,13 @@
+# Arrow.jl is kept OUT of the root dots-sim project on purpose: trajectory
+# export is its own environment so the simulation's core dependencies are
+# untouched. DotsSim itself is loaded by directly including ../src/DotsSim.jl
+# (the same technique the root test suite uses), so we do NOT depend on the
+# DotsSim package and therefore do not pull in its Makie/GLMakie/DataFrames
+# deps here.
+[deps]
+Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"

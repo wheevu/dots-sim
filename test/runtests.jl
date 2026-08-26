@@ -197,4 +197,84 @@ using Random, StaticArrays, LinearAlgebra
         world = run_headless(cfg; generations=10)
         @test world.generation == 11
     end
+
+    @testset "trace observer is passive and well-shaped" begin
+        cfg = default_config(; n_dots=40, n_food=40, max_ticks=40,
+                             society=true, predation=true, death=true)
+        # unobserved reference run
+        rng1 = Xoshiro(123)
+        w1 = create_world(rng1, cfg)
+        for t in 1:cfg.max_ticks; step_world!(w1); end
+        snap1 = [(id=d.id, pos=d.pos, energy=d.energy, age=d.age,
+                  cause=d.cause, alive=d.alive, fit=d.fitness,
+                  fe=d.food_eaten, ki=d.kills, ar=d.attacks_received)
+                 for d in w1.dots]
+        # observed run
+        rng2 = Xoshiro(123)
+        w2 = create_world(rng2, cfg)
+        frames = TraceFrame[]
+        obs = (world, frame) -> push!(frames, frame)
+        for t in 1:cfg.max_ticks; step_world!(w2; observer=obs); end
+        snap2 = [(id=d.id, pos=d.pos, energy=d.energy, age=d.age,
+                  cause=d.cause, alive=d.alive, fit=d.fitness,
+                  fe=d.food_eaten, ki=d.kills, ar=d.attacks_received)
+                 for d in w2.dots]
+        @test snap1 == snap2
+        @test length(frames) == cfg.max_ticks
+        f0 = frames[1]
+        @test size(f0.sensors) == (cfg.n_dots, IN_SENSORS)
+        @test size(f0.actions) == (cfg.n_dots, OUT_ACTIONS)
+        @test eltype(f0.sensors) == Float32
+    end
+
+    @testset "attack-received counts every damaging hit" begin
+        cfg = default_config(; n_dots=2, n_food=0, predation=true,
+                             aggression_base=2.0f0, max_ticks=10)
+        rng = Xoshiro(7)
+        w = create_world(rng, cfg)
+        # dot 1 always attacks (force A_ATTACK output), dot 2 inert.
+        b1 = Brain{Float32, IN_SENSORS, HID_DEFAULT, OUT_ACTIONS}(
+            zeros(Float32, HID_DEFAULT, IN_SENSORS),
+            zeros(Float32, HID_DEFAULT),
+            zeros(Float32, OUT_ACTIONS, HID_DEFAULT),
+            let b2 = zeros(Float32, OUT_ACTIONS); b2[A_ATTACK] = 10.0f0; b2 end)
+        g1 = random_genome(rng, Float32; aggression=2.0f0, lineage=1)
+        g1 = Genome{Float32, IN_SENSORS, HID_DEFAULT, OUT_ACTIONS}(
+            b1, g1.speed, g1.vision, g1.metabolism, g1.aggression, g1.longevity, 1)
+        w.dots[1] = make_dot(rng, 1, g1, cfg.width, cfg.height, cfg.start_energy)
+        w.dots[2] = make_dot(rng, 2,
+            random_genome(rng, Float32; aggression=0.0f0, lineage=2),
+            cfg.width, cfg.height, cfg.start_energy)
+        # place adjacent inside attack_radius so every tick lands a hit
+        w.dots[1].pos = SVector{2,Float32}(10.0f0, 10.0f0)
+        w.dots[2].pos = SVector{2,Float32}(10.4f0, 10.0f0)
+        # both inert for movement so they stay adjacent (accel output = 0)
+        for d in w.dots
+            d.genome = Genome{Float32, IN_SENSORS, HID_DEFAULT, OUT_ACTIONS}(
+                b1, d.genome.speed, d.genome.vision, d.genome.metabolism,
+                d.genome.aggression, d.genome.longevity, d.genome.lineage)
+        end
+
+        frames = TraceFrame[]
+        obs = (world, frame) -> push!(frames, frame)
+        for t in 1:cfg.max_ticks; step_world!(w; observer=obs); end
+
+        # attacks_received is a per-tick counter (reset each tick), so the
+        # cumulative count of damaging hits lives in the frame deltas.
+        total_hits = sum(f.attacks_received[2] for f in frames)
+        @test total_hits >= 1
+        # dot 2 starts at energy 8, each hit deals food_energy * aggression = 2,
+        # so it takes exactly 4 hits to die -> 4 damaging-hit rows.
+        @test total_hits == 4
+        # every hit row corresponds to a tick where dot 2 was alive at start
+        @test all(f -> f.attacks_received[2] == 0 || f.alive_start[2], frames)
+        # once dead, no further hits are recorded
+        dead_at = findfirst(f -> !f.alive_after[2] && f.alive_start[2], frames)
+        dead_at !== nothing && @test all(f -> f.attacks_received[2] == 0,
+                                         frames[dead_at+1:end])
+        alive_ticks = count(f -> f.alive_start[1], frames)
+        @test sum(f.attacks_attempted[1] for f in frames) == alive_ticks
+        @test all(f -> f.attacks_attempted[1] == (f.alive_start[1] ? 1 : 0), frames)
+    end
+
 end

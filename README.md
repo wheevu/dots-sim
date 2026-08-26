@@ -162,6 +162,14 @@ And here is the honest part. In a population of fixed 8x8x6 brains broadcasting 
 
 To push it past the whisper you would need to break the symmetry on purpose: discrete signal words instead of a continuous one, bigger brains, or a small speaker-honesty shaping term that rewards an informative broadcast directly. That is a different experiment. What is here is the honest baseline, and it is the right thing to measure before cheating the result.
 
+## Behavioral representation learning
+
+The offline pipeline exports society trajectories from Julia and trains compact PyTorch temporal encoders without strategy labels.
+It includes leakage-safe splits, train-only normalization, sequence baselines, post-hoc probes, and reproducible run artifacts.
+
+Start with `docs/representation-learning.md`.
+Scientific results remain pending until the first measured society run is complete.
+
 ## Structure
 
 ```

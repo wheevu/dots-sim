@@ -1,0 +1,66 @@
+# Milestone 1 training config for behavioral representation learning.
+#
+# Schema semantics are frozen in docs/representation-learning.md.
+# This config targets a single commodity GPU (e.g. T4): a compact
+# transformer with a sliding window over trajectory sensors/actions.
+#
+# Objective weights are ALL configurable. Milestone 1 uses a sensible
+# primary (masked sensor/action reconstruction) with next-step kept modest
+# and temporal-order ablated. Contrastive is present but disabled: there are
+# no validated negatives yet (see protocol, "Contrastive deferred").
+
+[model]
+d_model = 64
+n_layers = 2
+n_heads = 4
+embedding_dim = 64
+window = 128
+stride = 64
+batch_size = 64
+
+[training]
+seed = 12345
+deterministic = true
+epochs = 50
+learning_rate = 1.0e-3
+optimizer = "adam"
+weight_decay = 1.0e-5
+# PyTorch padding-mask semantics and determinism caveats apply:
+# https://docs.pytorch.org/docs/stable/generated/torch.nn.TransformerEncoder.html
+# https://docs.pytorch.org/docs/stable/notes/randomness.html
+
+[objectives]
+# Primary: reconstruct masked sensors/actions from the unmasked context.
+masked_reconstruction = 1.0
+masked_sensor_weight = 1.0
+masked_action_weight = 1.0
+# Auxiliary, kept modest in milestone 1.
+next_step = 0.1
+# Auxiliary, ablated in milestone 1 (kept as a knob for later ablation runs).
+temporal_order = 0.0
+# DISABLED. No validated negatives yet; same-trajectory windows are excluded.
+# Contrastive deferred on purpose; do not enable without a negative scheme.
+contrastive = 0.0
+
+[features]
+# Primary input allowlist. Continuous behavior is primary.
+allowlist = [
+    "sensors",
+    "actions",
+    "energy",
+    "movement_delta",
+    "interaction_event",
+    "emitted_signal",
+]
+# Explicitly excluded. These must never leak into the encoder input.
+# Genome-aware ablation is deferred and tracked separately.
+exclude = [
+    "genome",
+    "lineage",
+    "experiment",
+    "static_environment",
+]
+
+[dataset]
+# Per-window normalization fit on train split only; no timestep leakage.
+normalize = "train_only"
