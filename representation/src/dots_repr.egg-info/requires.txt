@@ -1,7 +1,0 @@
-numpy
-pyarrow
-torch
-scikit-learn
-
-[test]
-pytest
