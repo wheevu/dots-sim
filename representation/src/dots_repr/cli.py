@@ -210,16 +210,10 @@ def _cmd_split(args) -> int:
     # Overwrite refusal is a cheaper, clearer check than importing siblings.
     _refuse_overwrite(args.output, args.force, kind="split file")
     _ensure_parent(args.output)
-    split_dataset = _require("splits", "split_dataset")
-    report = split_dataset(
-        args.dataset,
-        args.output,
-        seed=args.seed,
-        train_frac=args.train_frac,
-        val_frac=args.val_frac,
-        test_frac=args.test_frac,
-        strategy=args.strategy,
-    )
+    from .splits import build_split_manifest, save_split_manifest
+    report = build_split_manifest(args.dataset, random_seed=args.seed,
+        fractions=(args.train_frac, args.val_frac, args.test_frac), strategy=args.strategy)
+    save_split_manifest(report, args.output)
     if args.json:
         emit_json(report if isinstance(report, dict) else {"report": report})
     else:

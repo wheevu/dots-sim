@@ -17,7 +17,7 @@ using Random
 using SHA
 using TOML
 
-const SCHEMA_VERSION = "1.0"
+const SCHEMA_VERSION = "dots-repr-1"
 
 # Canonical experiment profiles. "society" matches M2
 # (the_dots_learn_to_lie.jl): n_dots=200, n_food=120, society=true,
@@ -98,7 +98,7 @@ function make_row(world, f::TraceFrame, i::Int, step::Int,
     g = d.genome
     return (
         schema_version = SCHEMA_VERSION,
-        trajectory_id = Int64((seed * 1_000_000_000) + (generation * 100_000) + i),
+        trajectory_id = Int64(mod(parse(UInt128, bytes2hex(SHA.sha256("$(seed)|$(generation)|$(i)|$(experiment)"))[1:30], base=16), UInt128(typemax(Int64)))),
         experiment = experiment,
         environment_id = environment_id,
         seed = seed,
@@ -173,7 +173,10 @@ function build_generation_rows(world, frames::Vector{<:TraceFrame},
             is_start = (s == 1)
             is_end   = (s == length(life))
             if is_end
-                if last_ti < max_t
+                if !f.alive_after[i]
+                    censored  = false
+                    cause_str = cause_name(f.cause[i])
+                elseif last_ti < max_t
                     censored  = false
                     cause_str = cause_name(f.cause[i])
                 else
@@ -279,7 +282,7 @@ function run_export(; experiment, seed::Int, generations::Int, output::String,
             total_rows += length(rows)
             traj_count += length(Set(r.trajectory_id for r in rows))
             push!(file_records,
-                  (path = "generation_$(g).arrow",
+                   (path = "transitions/generation_$(g).arrow",
                    rows = length(rows),
                    bytes = filesize(gen_path),
                    sha256 = sha256_file(gen_path)))

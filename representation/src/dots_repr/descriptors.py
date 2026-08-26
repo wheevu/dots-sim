@@ -37,7 +37,7 @@ COL_VEL_X = "velocity_x"
 COL_VEL_Y = "velocity_y"
 COL_ENERGY = "energy"
 COL_AGE = "age"
-COL_SIGNAL = "signal"
+COL_SIGNAL = "signal_emitted"
 
 EVENT_COLS = {
     "attacks_attempted": "attacks_attempted",
@@ -240,7 +240,7 @@ def describe_trajectory(
         sums["food_eaten"] / intake_total if intake_total > 0 else 0.0
     )
 
-    signal = arr[COL_SIGNAL] if COL_SIGNAL in arr else np.zeros(n)
+    signal = arr[COL_SIGNAL] if COL_SIGNAL in arr else arr.get("signal", np.zeros(n))
     signal_entropy = _signal_entropy(signal)
 
     movement_efficiency = _movement_efficiency(arr[COL_POS_X], arr[COL_POS_Y])

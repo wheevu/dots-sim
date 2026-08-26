@@ -279,7 +279,7 @@ def continuous_vs_category(
     cats = np.asarray(category_labels)
     n, d = D.shape
     grand_mean = D.mean(axis=0)
-    overall_ss = float(np.sum((D - grand_mean) ** 2))
+    overall_ss = np.sum((D - grand_mean) ** 2, axis=0)
     per_cat: Dict[str, Any] = {}
     eta_sq = np.zeros(d)
     for c in np.unique(cats):
@@ -291,7 +291,7 @@ def continuous_vs_category(
         if mask.sum() > 0:
             ss_between = mask.sum() * ((D[mask].mean(axis=0) - grand_mean) ** 2)
             eta_sq += ss_between
-    eta_sq = eta_sq / overall_ss if overall_ss > 0 else np.zeros(d)
+    eta_sq = np.divide(eta_sq, overall_ss, out=np.zeros(d), where=overall_ss > 0)
     return {
         "per_category": per_cat,
         "eta_squared_per_descriptor": eta_sq.tolist(),

@@ -232,7 +232,7 @@ def _raw_summary_features(rows: Mapping[str, np.ndarray]) -> np.ndarray:
         feats.append(s)
         feats.append(s / observed)
     # signal entropy + mean abs signal
-    sig = arr.get("signal", np.zeros(n))
+    sig = arr.get("signal_emitted", arr.get("signal", np.zeros(n)))
     feats.append(_desc._signal_entropy(sig))
     feats.append(float(np.mean(np.abs(sig))) if n > 0 else 0.0)
     # movement efficiency + food dependence

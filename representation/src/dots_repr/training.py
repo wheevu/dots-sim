@@ -434,6 +434,10 @@ def extract_embeddings(
                         rec["metadata"] = meta[i]
                     except Exception:
                         rec["metadata"] = meta
+                for key in ("trajectory_id", "seed", "generation", "lineage", "dot_id", "window_start", "observed_fraction"):
+                    if key in batch:
+                        value = batch[key]
+                        rec[key] = value[i] if isinstance(value, (list, tuple)) else value[i].item() if torch.is_tensor(value) else value
                 records.append(rec)
 
     if all_emb:
