@@ -132,7 +132,9 @@ def _ensure_parent(path: str) -> None:
 def emit_json(obj) -> None:
     if hasattr(obj, "to_dict"):
         obj = obj.to_dict()
-    sys.stdout.write(json.dumps(obj, indent=2, sort_keys=False) + "\n")
+    def default(value):
+        return value.item() if hasattr(value, "item") else str(value)
+    sys.stdout.write(json.dumps(obj, indent=2, sort_keys=False, default=default) + "\n")
 
 
 def _print_validate_summary(report) -> None:
