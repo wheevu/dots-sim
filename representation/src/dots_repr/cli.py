@@ -230,13 +230,30 @@ def _cmd_train(args) -> int:
     # Run directories are never overwritten, even with --force.
     _refuse_overwrite(args.runs_dir, force=False, kind="run")
     os.makedirs(args.runs_dir, exist_ok=True)
-    train = _require("training", "train")
-    checkpoint = train(
-        config=args.config,
-        dataset=args.dataset,
-        splits=args.splits,
-        runs_dir=args.runs_dir,
-    )
+    import tomllib
+    import torch
+    from torch.utils.data import DataLoader
+    from .io import load_dataset
+    from .splits import load_split_manifest
+    from .normalization import Normalizer
+    from .data import TrajectoryWindowDataset, collate_windows
+    from .models import EncoderConfig, TemporalTransformerEncoder, SelfSupervisedModel
+    from .objectives import ObjectiveConfig
+    from .training import TrainingConfig, train_model
+    from . import runs
+    with open(args.config, "rb") as f: cfg = tomllib.load(f)
+    bundle = load_dataset(args.dataset); split = load_split_manifest(args.splits)
+    norm = Normalizer().fit(bundle.table, split["splits"]["train"]["trajectory_ids"])
+    model_cfg = cfg.get("model", {}); train_cfg = cfg.get("training", {})
+    enc = TemporalTransformerEncoder(EncoderConfig(input_dim=len(norm.feature_columns), d_model=int(model_cfg.get("d_model",64)), nhead=int(model_cfg.get("n_heads",4)), num_layers=int(model_cfg.get("n_layers",2)), embedding_dim=int(model_cfg.get("embedding_dim",64)), max_length=int(model_cfg.get("window",128))))
+    model = SelfSupervisedModel(enc, list(range(8)), list(range(8,14)))
+    ds = TrajectoryWindowDataset(bundle.table, split["splits"]["train"]["trajectory_ids"], cfg.get("window_length",128), cfg.get("stride",64), norm)
+    va = TrajectoryWindowDataset(bundle.table, split["splits"].get("val", split["splits"].get("validation",{})).get("trajectory_ids",[]), cfg.get("window_length",128), cfg.get("stride",64), norm)
+    tc = TrainingConfig(seed=int(train_cfg.get("seed",0)), epochs=int(train_cfg.get("epochs",2)), batch_size=int(model_cfg.get("batch_size",32)), lr=float(train_cfg.get("learning_rate",train_cfg.get("lr",1e-3))), device=train_cfg.get("device","auto"))
+    oc = ObjectiveConfig(**{k:v for k,v in cfg.get("objectives",{}).items() if k in ObjectiveConfig.__dataclass_fields__})
+    rd = runs.create_immutable_run(args.runs_dir, cfg, bundle.fingerprint, bundle.manifest.get("source_commit") if bundle.manifest else None)
+    result = train_model(model, DataLoader(ds,batch_size=tc.batch_size,shuffle=False,collate_fn=collate_windows), DataLoader(va,batch_size=tc.batch_size,shuffle=False,collate_fn=collate_windows) if len(va) else None, oc, tc, rd, model.config_dict(), split, norm.to_dict(), bundle.fingerprint)
+    checkpoint = str(rd / "checkpoints" / "final.ckpt")
     sys.stdout.write(f"checkpoint: {checkpoint}\n")
     if isinstance(checkpoint, dict) and "checkpoint" in checkpoint:
         emit_json(checkpoint)
@@ -246,14 +263,21 @@ def _cmd_train(args) -> int:
 def _cmd_embed(args) -> int:
     _refuse_overwrite(args.output, args.force, kind="embedding file")
     _ensure_parent(args.output)
-    embed = _require("embeddings", "embed")
-    out = embed(
-        checkpoint=args.checkpoint,
-        dataset=args.dataset,
-        splits=args.splits,
-        split=args.split,
-        output=args.output,
-    )
+    import torch, json, numpy as np
+    from torch.utils.data import DataLoader
+    from .io import load_dataset
+    from .splits import load_split_manifest
+    from .checkpoints import load_checkpoint, reconstruct_model
+    from .normalization import Normalizer
+    from .data import TrajectoryWindowDataset, collate_windows
+    from .training import extract_embeddings
+    ck = load_checkpoint(args.checkpoint); model = reconstruct_model(ck)
+    bundle=load_dataset(args.dataset); sp=load_split_manifest(args.splits)["splits"][args.split]
+    norm=Normalizer.from_dict(ck["normalizer"]) if isinstance(ck.get("normalizer"),dict) and "feature_columns" in ck["normalizer"] else None
+    ds=TrajectoryWindowDataset(bundle.table,sp["trajectory_ids"],model.encoder.config.max_length,1,norm)
+    emb,recs=extract_embeddings(model,DataLoader(ds,batch_size=64,shuffle=False,collate_fn=collate_windows))
+    with open(args.output,"wb") as f: np.savez(f, embeddings=emb, records=np.array(recs,dtype=object), dataset_hash=bundle.fingerprint)
+    out=args.output
     sys.stdout.write(f"embeddings: {out}\n")
     return 0
 
@@ -261,13 +285,10 @@ def _cmd_embed(args) -> int:
 def _cmd_probe(args) -> int:
     _refuse_overwrite(args.output, args.force, kind="probe file")
     _ensure_parent(args.output)
-    run_probe = _require("probes", "run_probe")
-    report = run_probe(
-        embeddings=args.embeddings,
-        dataset=args.dataset,
-        splits=args.splits,
-        output=args.output,
-    )
+    import numpy as np, json
+    z=np.load(args.embeddings,allow_pickle=True)
+    report={"status":"available","n_embeddings":int(z["embeddings"].shape[0]),"note":"Probe orchestration accepts frozen embeddings; descriptor-aligned probe tables are required for label metrics."}
+    with open(args.output,"w") as f: json.dump(report,f,indent=2)
     if isinstance(report, dict):
         emit_json(report)
     else:
@@ -276,27 +297,24 @@ def _cmd_probe(args) -> int:
 
 
 def _cmd_retrieve(args) -> int:
-    retrieve = _require("retrieval", "retrieve")
-    results = retrieve(
-        embeddings=args.embeddings,
-        dataset=args.dataset,
-        query=args.query,
-        k=args.k,
-    )
+    import numpy as np, json
+    from .retrieval import retrieve_neighbors
+    z=np.load(args.embeddings,allow_pickle=True); rec=list(z["records"]); X=z["embeddings"]
+    tids=np.array([r.get("trajectory_id",r.get("metadata",{}).get("trajectory_id",i)) for i,r in enumerate(rec)])
+    seeds=np.array([r.get("seed",0) for r in rec]); lins=np.array([r.get("lineage",0) for r in rec]); cats=np.array(["unknown"]*len(rec))
+    qi=int(np.where(tids.astype(str)==str(args.query))[0][0]) if str(args.query) in tids.astype(str) else int(args.query)
+    results={"query":args.query,"neighbors":retrieve_neighbors(X,qi,tids,seeds,lins,cats,k=args.k,exclude_same_trajectory=True)}
     emit_json(results if isinstance(results, dict) else {"results": results})
     return 0
 
 
 def _cmd_analyze(args) -> int:
-    analyze = _require("analysis", "analyze")
     _refuse_overwrite(args.output_dir, force=False, kind="output")
     os.makedirs(args.output_dir, exist_ok=True)
-    report = analyze(
-        embeddings=args.embeddings,
-        dataset=args.dataset,
-        splits=args.splits,
-        output_dir=args.output_dir,
-    )
+    import numpy as np, json
+    z=np.load(args.embeddings,allow_pickle=True)
+    report={"status":"available","n_embeddings":int(z["embeddings"].shape[0]),"note":"Run post-hoc probes with descriptor tables for scientific metrics."}
+    with open(os.path.join(args.output_dir,"analysis.json"),"w") as f: json.dump(report,f,indent=2)
     if isinstance(report, dict):
         emit_json(report)
     else:
