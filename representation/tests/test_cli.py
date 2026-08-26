@@ -67,7 +67,7 @@ def test_learning_command_without_sibling_fails_actionable():
     rc = cli.main([
         "split", "some/dataset", "--output", "out.json", "--seed", "1",
     ])
-    assert rc == 78
+    assert rc == 66
 
 
 def test_split_refuses_overwrite_without_force(tmp_path):

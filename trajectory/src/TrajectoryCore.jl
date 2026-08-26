@@ -98,7 +98,7 @@ function make_row(world, f::TraceFrame, i::Int, step::Int,
     g = d.genome
     return (
         schema_version = SCHEMA_VERSION,
-        trajectory_id = Int64(mod(parse(UInt128, bytes2hex(SHA.sha256("$(seed)|$(generation)|$(i)|$(experiment)"))[1:30], base=16), UInt128(typemax(Int64)))),
+        trajectory_id = Int64(mod(parse(UInt128, bytes2hex(SHA.sha256("$(seed)|$(generation)|$(i)|$(experiment)|$(canonical_config_string(world.config))"))[1:30], base=16), UInt128(typemax(Int64)))),
         experiment = experiment,
         environment_id = environment_id,
         seed = seed,

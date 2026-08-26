@@ -212,7 +212,8 @@ def _cmd_split(args) -> int:
     _ensure_parent(args.output)
     from .splits import build_split_manifest, save_split_manifest
     report = build_split_manifest(args.dataset, random_seed=args.seed,
-        fractions=(args.train_frac, args.val_frac, args.test_frac), strategy=args.strategy)
+        fractions=(args.train_frac, args.val_frac, args.test_frac),
+        strategy="seed_lineage" if args.strategy == "whole_seed" else args.strategy)
     save_split_manifest(report, args.output)
     if args.json:
         emit_json(report if isinstance(report, dict) else {"report": report})
