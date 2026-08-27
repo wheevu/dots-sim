@@ -180,6 +180,9 @@ See `docs/BEHAVIOR_REPRESENTATION_STUDY2.md`.
 The research layer is now Julia-first: `research/` owns Arrow analysis, lifetime descriptors, dataset reports, leakage audits, PCA, regression metrics, aligned descriptor probes, retrieval, and embedding diagnostics.
 Python remains the narrow PyTorch backend for model definitions, objectives, training, checkpoints, and embedding inference.
 
+The migration is parity-first.
+`research/src/Contracts.jl` is the shared scientific contract, and Python analysis code is not removed until Julia outputs match its fixture behavior.
+
 ```bash
 julia --project=research research/analyze.jl report --dataset DATASET --output report.toml
 julia --project=research research/evaluate.jl --dataset DATASET --embeddings EMBEDDINGS.arrow --output evaluation.toml

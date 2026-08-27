@@ -3,6 +3,7 @@ include(joinpath(@__DIR__, "..", "src", "Research.jl"))
 using .Research
 using .Research.Scientific
 using .Research.Evaluation
+using .Research.Contracts
 
 @testset "Julia research layer" begin
     data = Dict{Symbol,Vector}(
@@ -23,6 +24,14 @@ end
     r=descriptor_probes((embeddings=x[1:2,:],descriptors=rows[1:2]),(embeddings=x[3:4,:],descriptors=rows[3:4]))
     @test haskey(r,"cooperation_rate")
     @test retrieval_report(x,rows;k=1,cross_seed=false).queries == 4
+end
+
+@testset "frozen research contract" begin
+    @test SCHEMA_VERSION == "dots-repr-1"
+    @test :lineage in REQUIRED_COLUMNS
+    @test :genome_speed ∉ PRIMARY_FEATURE_COLUMNS
+    @test :movement_delta_x in PRIMARY_FEATURE_COLUMNS
+    @test :cooperation_rate in DESCRIPTOR_COLUMNS
 end
 
 @testset "Julia scientific primitives" begin

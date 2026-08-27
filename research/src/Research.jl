@@ -2,6 +2,8 @@ module Research
 
 include("Scientific.jl")
 using .Scientific
+include("Contracts.jl")
+using .Contracts
 include("Evaluation.jl")
 using .Evaluation
 

@@ -8,12 +8,6 @@ using LinearAlgebra
 using Statistics
 using Arrow
 
-const DESCRIPTOR_COLUMNS = [
-    :cooperation_rate, :defection_rate, :deception_rate, :attack_rate,
-    :signal_rate, :survival_duration, :energy_efficiency,
-    :interaction_frequency, :movement_efficiency,
-]
-
 struct Standardizer
     mean::Vector{Float64}
     scale::Vector{Float64}
