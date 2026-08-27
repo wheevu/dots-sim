@@ -38,7 +38,7 @@ const PROFILES = Dict{String, NamedTuple}(
 
 # --- determinism helpers -------------------------------------------------
 
-function build_config(experiment; n_dots=nothing, n_food=nothing, max_ticks=nothing)
+function build_config(experiment; n_dots=nothing, n_food=nothing, max_ticks=nothing, social_radius=nothing, social_bonus=nothing, social_steal=nothing, social_reward=nothing, comm_bonus=nothing)
     haskey(PROFILES, experiment) ||
         error("unknown experiment/profile: $experiment " *
               "(known: $(sort(collect(keys(PROFILES)))))")
@@ -48,6 +48,11 @@ function build_config(experiment; n_dots=nothing, n_food=nothing, max_ticks=noth
     n_dots   !== nothing && (kw[:n_dots]   = n_dots)
     n_food   !== nothing && (kw[:n_food]   = n_food)
     max_ticks !== nothing && (kw[:max_ticks] = max_ticks)
+    social_radius !== nothing && (kw[:social_radius] = social_radius)
+    social_bonus !== nothing && (kw[:social_bonus] = social_bonus)
+    social_steal !== nothing && (kw[:social_steal] = social_steal)
+    social_reward !== nothing && (kw[:social_reward] = social_reward)
+    comm_bonus !== nothing && (kw[:comm_bonus] = comm_bonus)
     return default_config(; kw...)
 end
 
@@ -256,8 +261,12 @@ end
 # --- top-level driver ----------------------------------------------------
 
 function run_export(; experiment, seed::Int, generations::Int, output::String,
-                    n_dots=nothing, n_food=nothing, max_ticks=nothing)
-    cfg = build_config(experiment; n_dots=n_dots, n_food=n_food, max_ticks=max_ticks)
+                    n_dots=nothing, n_food=nothing, max_ticks=nothing,
+                    social_radius=nothing, social_bonus=nothing, social_steal=nothing,
+                    social_reward=nothing, comm_bonus=nothing)
+    cfg = build_config(experiment; n_dots=n_dots, n_food=n_food, max_ticks=max_ticks,
+        social_radius=social_radius, social_bonus=social_bonus, social_steal=social_steal,
+        social_reward=social_reward, comm_bonus=comm_bonus)
     rng = MersenneTwister(seed)
     world = create_world(rng, cfg)
 

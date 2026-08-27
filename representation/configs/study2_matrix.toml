@@ -1,0 +1,39 @@
+version = 1
+description = "Frozen before Study 2 data generation"
+generations = 20
+n_dots = 32
+n_food = 20
+max_ticks = 100
+seeds_per_family = 4
+
+[[scenario]]
+name = "cooperation_favorable"
+social_radius = 4.0
+social_bonus = 0.20
+social_steal = 0.40
+social_reward = 1.00
+comm_bonus = 0.30
+
+[[scenario]]
+name = "neutral_mixed"
+social_radius = 2.5
+social_bonus = 0.06
+social_steal = 0.80
+social_reward = 1.00
+comm_bonus = 0.15
+
+[[scenario]]
+name = "defection_favorable"
+social_radius = 4.0
+social_bonus = 0.04
+social_steal = 1.20
+social_reward = 1.20
+comm_bonus = 0.10
+
+[[scenario]]
+name = "high_interaction"
+social_radius = 6.0
+social_bonus = 0.12
+social_steal = 0.70
+social_reward = 1.00
+comm_bonus = 0.20
