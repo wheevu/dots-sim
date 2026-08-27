@@ -168,7 +168,10 @@ The offline pipeline exports society trajectories from Julia and trains compact 
 It includes leakage-safe splits, train-only normalization, sequence baselines, post-hoc probes, and reproducible run artifacts.
 
 Start with `docs/representation-learning.md`.
-Scientific results remain pending until the first measured society run is complete.
+The initial measured result is a bounded pilot, not a final scientific conclusion.
+
+The first bounded pilot is now recorded in `docs/BEHAVIOR_REPRESENTATION_STUDY.md`.
+It established seed-isolated held-out embeddings, but produced no cooperation or deception cases, so the central Society hypothesis remains unresolved.
 
 ## Structure
 
