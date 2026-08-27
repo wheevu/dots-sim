@@ -1,6 +1,7 @@
 using Test
 include(joinpath(@__DIR__, "..", "src", "Research.jl"))
 using .Research
+using .Research.Scientific
 
 @testset "Julia research layer" begin
     data = Dict{Symbol,Vector}(
@@ -13,4 +14,14 @@ using .Research
     @test length(ds) == 2
     @test ds[1].cooperation_rate == 0.5
     @test Research.dataset_report isa Function
+end
+
+@testset "Julia scientific primitives" begin
+    x=[1.0 2 3; 2 3 4; 3 4 5; 4 5 6]
+    s=fit_standardizer(x); @test maximum(abs.(transform(s,x))) < 2
+    p=fit_pca(x; components=2); @test size(transform(p,x)) == (4,2)
+    @test isapprox(r2([1,2,3],[1,2,3]),1.0)
+    @test isapprox(spearman([1,2,3],[1,2,3]),1.0)
+    d=embedding_diagnostics(x); @test d.n == 4; @test d.dimensions == 3
+    @test length(retrieve(x,[1,2,3,4],[1,2,2,3],[1,1,2,3],1; k=2,cross_seed=true)) == 2
 end

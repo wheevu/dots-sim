@@ -1,5 +1,8 @@
 module Research
 
+include("Scientific.jl")
+using .Scientific
+
 using Arrow
 using Statistics
 using TOML

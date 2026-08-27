@@ -177,7 +177,7 @@ Study 2 expanded the matrix to 16 seeds, four Society scenario families, and 10,
 It produced 4,021 honest-cooperator and 1,337 liar-labelled trajectories, but the descriptor-aligned model comparison is still incomplete.
 See `docs/BEHAVIOR_REPRESENTATION_STUDY2.md`.
 
-The research layer is now Julia-first: `research/` owns Arrow analysis, lifetime descriptors, dataset reports, and leakage audits.
+The research layer is now Julia-first: `research/` owns Arrow analysis, lifetime descriptors, dataset reports, leakage audits, PCA, regression metrics, retrieval, and embedding diagnostics.
 Python remains the narrow PyTorch backend for model definitions, objectives, training, checkpoints, and embedding inference.
 
 ## Structure

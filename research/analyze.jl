@@ -9,6 +9,7 @@ function usage()
     println("Usage: julia --project=research research/analyze.jl report --dataset PATH --output FILE")
     println("       julia --project=research research/analyze.jl descriptors --dataset PATH --output FILE")
     println("       julia --project=research research/analyze.jl audit --dataset PATH --splits FILE --output FILE")
+    println("       Julia also owns PCA, regression, retrieval, and embedding diagnostics in research/src/Scientific.jl")
 end
 function arg(args, flag)
     i=findfirst(==(flag),args); i === nothing && error("missing $flag")
