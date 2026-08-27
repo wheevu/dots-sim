@@ -2,6 +2,7 @@ using Test
 include(joinpath(@__DIR__, "..", "src", "Research.jl"))
 using .Research
 using .Research.Scientific
+using .Research.Evaluation
 
 @testset "Julia research layer" begin
     data = Dict{Symbol,Vector}(
@@ -14,6 +15,14 @@ using .Research.Scientific
     @test length(ds) == 2
     @test ds[1].cooperation_rate == 0.5
     @test Research.dataset_report isa Function
+end
+
+@testset "Julia aligned evaluation" begin
+    rows=[(trajectory_id=i,seed=i <= 2 ? 1 : 2,generation=1,lineage=i,cooperation_rate=Float64(i),defection_rate=0.0,deception_rate=0.0,attack_rate=0.0,signal_rate=0.0,survival_duration=1.0,energy_efficiency=NaN,interaction_frequency=0.0,movement_efficiency=0.0) for i in 1:4]
+    x=[1.0 0; 0 1; 1 1; 2 1]
+    r=descriptor_probes((embeddings=x[1:2,:],descriptors=rows[1:2]),(embeddings=x[3:4,:],descriptors=rows[3:4]))
+    @test haskey(r,"cooperation_rate")
+    @test retrieval_report(x,rows;k=1,cross_seed=false).queries == 4
 end
 
 @testset "Julia scientific primitives" begin

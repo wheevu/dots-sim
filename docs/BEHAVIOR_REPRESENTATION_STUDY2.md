@@ -36,3 +36,9 @@ Machine-readable dataset evidence is in `docs/evidence/study2_summary.json`.
 Study 1 remains unchanged in `docs/BEHAVIOR_REPRESENTATION_STUDY.md`.
 The dataset paths used for this run were local scratch paths and are not committed as binary artifacts.
 The simulation semantics were not changed; only existing Society configuration knobs were varied.
+
+## Julia-first consolidation
+
+The follow-on research layer keeps PyTorch only where it is materially useful: model definitions, self-supervised objectives, training, checkpoints, and embedding inference.
+Julia now owns the scientific data path and aligned evaluation primitives in `research/src/Research.jl`, `research/src/Scientific.jl`, and `research/src/Evaluation.jl`.
+This boundary avoids reimplementing automatic differentiation while keeping dataset interpretation, statistics, descriptors, PCA, regression, retrieval, and provenance in the simulator's native language.

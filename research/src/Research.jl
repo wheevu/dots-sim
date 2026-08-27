@@ -2,6 +2,8 @@ module Research
 
 include("Scientific.jl")
 using .Scientific
+include("Evaluation.jl")
+using .Evaluation
 
 using Arrow
 using Statistics
