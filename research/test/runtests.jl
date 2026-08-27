@@ -6,6 +6,7 @@ using .Research.Evaluation
 using .Research.Contracts
 using .Research.Dataset
 using .Research.Baselines
+using .Research.Analysis
 
 @testset "Julia research layer" begin
     data = Dict{Symbol,Vector}(
@@ -49,6 +50,13 @@ end
     x=[1.0 2; 2 4; 3 6; 4 8]
     b=Baselines.pca_baseline(x;components=1)
     @test size(b.matrix)==(4,1)
+end
+
+@testset "analysis diagnostics" begin
+    @test category((deception_rate=.03,attack_rate=0.0,cooperation_rate=0.0)) == :deceptive
+    x=[1.0 0; 1.1 0; 4 4; 4.1 4]
+    @test shortcut_score(x,[1,1,2,2]).accuracy > .9
+    l=lineage_distances(x,[1,1,2,2],[1,1,2,3]); @test l.within_count == 1
 end
 
 @testset "Julia scientific primitives" begin

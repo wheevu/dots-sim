@@ -178,6 +178,7 @@ It produced 4,021 honest-cooperator and 1,337 liar-labelled trajectories, but th
 See `docs/BEHAVIOR_REPRESENTATION_STUDY2.md`.
 
 The research layer is now Julia-first: `research/` owns Arrow analysis, lifetime descriptors, dataset reports, leakage audits, PCA, regression metrics, aligned descriptor probes, retrieval, embedding diagnostics, and optional Makie figures.
+It also owns baseline construction, seed splitting, shortcut diagnostics, lineage-distance analysis, and stable report aggregation.
 Python remains the narrow PyTorch backend for model definitions, objectives, training, checkpoints, and embedding inference.
 
 The migration is parity-first.

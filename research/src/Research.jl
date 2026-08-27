@@ -12,6 +12,8 @@ include("Baselines.jl")
 using .Baselines
 include("Figures.jl")
 using .Figures
+include("Analysis.jl")
+using .Analysis
 
 using Arrow
 using Statistics

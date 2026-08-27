@@ -41,4 +41,5 @@ The simulation semantics were not changed; only existing Society configuration k
 
 The follow-on research layer keeps PyTorch only where it is materially useful: model definitions, self-supervised objectives, training, checkpoints, and embedding inference.
 Julia now owns the scientific data path and aligned evaluation primitives in `research/src/Research.jl`, `research/src/Scientific.jl`, and `research/src/Evaluation.jl`.
+Dataset validation, split construction, raw/PCA/handcrafted baseline preparation, shortcut diagnostics, lineage comparisons, and aggregation are implemented in the same Julia layer.
 This boundary avoids reimplementing automatic differentiation while keeping dataset interpretation, statistics, descriptors, PCA, regression, retrieval, and provenance in the simulator's native language.
