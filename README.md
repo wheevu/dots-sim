@@ -183,6 +183,7 @@ Python remains the narrow PyTorch backend for model definitions, objectives, tra
 
 The migration is parity-first.
 `research/src/Contracts.jl` is the shared scientific contract, and Python analysis code is not removed until Julia outputs match its fixture behavior.
+The former Python analysis aggregator has now been retired; Julia's `Analysis.jl` is the maintained implementation.
 
 ```bash
 julia --project=research research/analyze.jl report --dataset DATASET --output report.toml
