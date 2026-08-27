@@ -1,0 +1,34 @@
+{
+  "rows": 1001007,
+  "trajectories": 10240,
+  "seed_count": 16,
+  "scenario_count": 4,
+  "generations": 20,
+  "dots_per_run": 32,
+  "lineage_groups": 512,
+  "mean_trajectory_steps": 97.75458984375,
+  "event_totals": {
+    "cooperation_interactions": 1725942,
+    "defection_interactions": 192551,
+    "deception_interactions": 133627,
+    "attacks_attempted": 222166
+  },
+  "posthoc_label_counts": {
+    "aggressor": 4562,
+    "honest_cooperator": 4021,
+    "liar": 1337,
+    "other": 320
+  },
+  "split": {
+    "train_seeds": [6000,6001,6002,6003,6100,6101,6102,6103,6200,6201,6202],
+    "validation_seeds": [6203,6300],
+    "test_seeds": [6301,6302,6303],
+    "trajectory_overlap": 0,
+    "seed_lineage_overlap": 0
+  },
+  "models": {
+    "transformer": {"training_seeds": [11,22,33], "parameters": 10894, "cooperation_r2_proxy": [-0.8042940967,-0.8042940967,-0.8042940967]},
+    "gru": {"training_seeds": [11,22,33], "parameters": 8686, "cooperation_r2_proxy": [-0.8042940967,-0.8042940967,-0.8042940967]}
+  },
+  "interpretation": "The pilot dataset has adequate event diversity, but the saved model result is a bounded descriptor-coverage smoke comparison rather than the complete baseline/ablation study. The cooperation R2 proxy is below zero and is not a valid regression result."
+}

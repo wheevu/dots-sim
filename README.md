@@ -173,6 +173,10 @@ The initial measured result is a bounded pilot, not a final scientific conclusio
 The first bounded pilot is now recorded in `docs/BEHAVIOR_REPRESENTATION_STUDY.md`.
 It established seed-isolated held-out embeddings, but produced no cooperation or deception cases, so the central Society hypothesis remains unresolved.
 
+Study 2 expanded the matrix to 16 seeds, four Society scenario families, and 10,240 trajectories.
+It produced 4,021 honest-cooperator and 1,337 liar-labelled trajectories, but the descriptor-aligned model comparison is still incomplete.
+See `docs/BEHAVIOR_REPRESENTATION_STUDY2.md`.
+
 ## Structure
 
 ```
