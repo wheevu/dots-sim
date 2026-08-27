@@ -1,12 +1,12 @@
 """dots-repr: user-facing CLI for behavioral representation learning.
 
-This module is a *wiring* layer. It does three things and nothing more:
+This module is a compatibility wiring layer. Scientific analysis is owned by
+the Julia research package; this module retains model-facing commands and a
+small forwarding surface for existing users.
 
 1. Parses commands with argparse (noninteractive, strict about unknown flags).
 2. Invokes the Julia trajectory-export layer through a subprocess for `export`.
-3. For every learning command it calls into sibling Python modules
-   (validation, splits, training, embeddings, probes, retrieval, analysis)
-   that are implemented by other workers in this same package.
+3. For model commands it calls the retained PyTorch backend.
 
 If a sibling module or its expected function is missing, the handler fails
 with an actionable, nonzero, structured error instead of a stack trace.
@@ -37,7 +37,7 @@ Expected sibling contract (match this in the sibling modules):
     from dots_repr import analysis
     analysis.analyze(embeddings, dataset, splits, output_dir) -> dict
 
-Figures are produced by this package's own `dots_repr.figures` module.
+Figures are delegated to `research/figures.jl`.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class CLIError(Exception):
     `code` follows sysexits-ish conventions:
         66  required input/file not found
         70  refused to overwrite, or unexpected internal failure
-        78  missing/incompatible sibling learning module
+    78  missing/incompatible backend module
     """
 
     def __init__(self, message: str, code: int = 70):
@@ -191,8 +191,15 @@ def _cmd_export(args) -> int:
 
 
 def _cmd_validate(args) -> int:
-    validate = _require("validation", "validate_dataset")
-    result = validate(args.dataset)
+    if not os.path.exists(args.dataset):
+        raise CLIError(f"dataset not found: {args.dataset}", code=66)
+    import tomllib
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    output = os.path.join(args.dataset, ".dots-repr-validation.toml") if os.path.isdir(args.dataset) else args.dataset + ".validation.toml"
+    result = subprocess.run([_resolve_julia(), "--project=" + os.path.join(root, "research"), os.path.join(root, "research", "analyze.jl"), "validate", "--dataset", args.dataset, "--output", output], cwd=root)
+    if result.returncode != 0: return result.returncode
+    with open(output, "rb") as f: report = tomllib.load(f)
+    ok = bool(report.get("ok", False))
     # Tolerate either (ok, report) or just report.
     if isinstance(result, tuple) and len(result) == 2:
         ok, report = result
@@ -212,11 +219,12 @@ def _cmd_split(args) -> int:
     # Overwrite refusal is a cheaper, clearer check than importing siblings.
     _refuse_overwrite(args.output, args.force, kind="split file")
     _ensure_parent(args.output)
-    from .splits import build_split_manifest, save_split_manifest
-    report = build_split_manifest(args.dataset, random_seed=args.seed,
-        fractions=(args.train_frac, args.val_frac, args.test_frac),
-        strategy="seed_lineage" if args.strategy == "whole_seed" else args.strategy)
-    save_split_manifest(report, args.output)
+    if not os.path.exists(args.dataset):
+        raise CLIError(f"dataset not found: {args.dataset}", code=66)
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    result = subprocess.run([_resolve_julia(), "--project=" + os.path.join(root, "research"), os.path.join(root, "research", "analyze.jl"), "split", "--dataset", args.dataset, "--output", args.output], cwd=root)
+    if result.returncode != 0: return result.returncode
+    report = {"status": "generated", "path": args.output, "owner": "julia"}
     if args.json:
         emit_json(report if isinstance(report, dict) else {"report": report})
     else:
@@ -236,7 +244,7 @@ def _cmd_train(args) -> int:
     import torch
     from torch.utils.data import DataLoader
     from .io import load_dataset
-    from .splits import load_split_manifest
+    import json, tomllib
     from .normalization import Normalizer
     from .data import TrajectoryWindowDataset, collate_windows
     from .models import EncoderConfig, TemporalTransformerEncoder, SelfSupervisedModel
@@ -244,7 +252,9 @@ def _cmd_train(args) -> int:
     from .training import TrainingConfig, train_model
     from . import runs
     with open(args.config, "rb") as f: cfg = tomllib.load(f)
-    bundle = load_dataset(args.dataset); split = load_split_manifest(args.splits)
+    bundle = load_dataset(args.dataset)
+    with open(args.splits, "rb") as f:
+        split = tomllib.load(f) if args.splits.endswith((".toml", ".json")) else json.load(f)
     norm = Normalizer().fit(bundle.table, split["splits"]["train"]["trajectory_ids"])
     model_cfg = cfg.get("model", {}); train_cfg = cfg.get("training", {})
     enc = TemporalTransformerEncoder(EncoderConfig(input_dim=len(norm.feature_columns), d_model=int(model_cfg.get("d_model",64)), nhead=int(model_cfg.get("n_heads",4)), num_layers=int(model_cfg.get("n_layers",2)), embedding_dim=int(model_cfg.get("embedding_dim",64)), max_length=int(model_cfg.get("window",128))))
@@ -265,16 +275,17 @@ def _cmd_train(args) -> int:
 def _cmd_embed(args) -> int:
     _refuse_overwrite(args.output, args.force, kind="embedding file")
     _ensure_parent(args.output)
-    import torch, json, numpy as np
+    import torch, json, tomllib, numpy as np
     from torch.utils.data import DataLoader
     from .io import load_dataset
-    from .splits import load_split_manifest
     from .checkpoints import load_checkpoint, reconstruct_model
     from .normalization import Normalizer
     from .data import TrajectoryWindowDataset, collate_windows
     from .training import extract_embeddings
     ck = load_checkpoint(args.checkpoint); model = reconstruct_model(ck)
-    bundle=load_dataset(args.dataset); sp=load_split_manifest(args.splits)["splits"][args.split]
+    bundle=load_dataset(args.dataset)
+    with open(args.splits, "rb") as f: sm=tomllib.load(f) if args.splits.endswith((".toml", ".json")) else json.load(f)
+    sp=sm["splits"][args.split]
     norm=Normalizer.from_dict(ck["normalizer"]) if isinstance(ck.get("normalizer"),dict) and "feature_columns" in ck["normalizer"] else None
     ds=TrajectoryWindowDataset(bundle.table,sp["trajectory_ids"],model.encoder.config.max_length,1,norm)
     emb,recs=extract_embeddings(model,DataLoader(ds,batch_size=64,shuffle=False,collate_fn=collate_windows))
@@ -325,14 +336,14 @@ def _cmd_analyze(args) -> int:
 
 
 def _cmd_figures(args) -> int:
-    # Local module (owned by this worker); no sibling dependency.
-    from . import figures
-
-    manifest = figures.generate_figures(
-        run_dir=args.run_dir,
-        output_dir=args.output_dir,
-        force=args.force,
-    )
+    import json
+    julia = _resolve_julia()
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    cmd = [julia, "--project=" + os.path.join(root, "research"), os.path.join(root, "research", "figures.jl"), args.run_dir, args.output_dir or args.run_dir]
+    try:
+        manifest = json.loads(subprocess.check_output(cmd, cwd=root, text=True))
+    except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+        raise CLIError(f"Julia figure renderer failed: {exc}", code=70)
     emit_json(manifest)
     skipped = [m for m in manifest.get("figures", []) if m.get("status") == "skipped"]
     generated = [m for m in manifest.get("figures", []) if m.get("status") == "generated"]

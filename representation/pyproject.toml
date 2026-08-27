@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dots-repr"
 version = "0.1.0"
-description = "Representation layer for dots-sim trajectories: Arrow loading, validation, leakage-safe splitting, normalisation, and trajectory windows."
+description = "PyTorch backend for dots-sim temporal representation models."
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "dots-sim" }]
@@ -13,8 +13,6 @@ dependencies = [
     "numpy",
     "pyarrow",
     "torch",
-    "scikit-learn",
-    "matplotlib",
 ]
 
 [project.optional-dependencies]

@@ -7,7 +7,7 @@ using ..Contracts
 export validate, split_by_seed, leakage_audit, feature_matrix
 
 function validate(source::AbstractString)
-    d=read_transitions(source); missing=setdiff(REQUIRED_COLUMNS,collect(keys(d)))
+    d=Research.read_transitions(source); missing=setdiff(REQUIRED_COLUMNS,collect(keys(d)))
     isempty(missing) || error("dataset missing required columns: $(join(string.(missing), ", "))")
     n=length(d[:trajectory_id]); n>0 || error("dataset is empty")
     ids=d[:trajectory_id]; groups=Dict{Any,Vector{Int}}()
@@ -25,12 +25,13 @@ end
 
 """Create deterministic whole-seed splits. Split before any windowing."""
 function split_by_seed(source::AbstractString; seed=0, train_fraction=.7, validation_fraction=.15)
-    d=read_transitions(source); seeds=sort(unique(d[:seed])); rng=MersenneTwister(seed); shuffled=shuffle(rng,seeds); n=length(seeds)
+    d=Research.read_transitions(source); seeds=sort(unique(d[:seed])); rng=MersenneTwister(seed); shuffled=shuffle(rng,seeds); n=length(seeds)
     nt=max(1,round(Int,n*train_fraction)); nv=max(1,round(Int,n*validation_fraction)); nt+nv<n || (nv=max(1,n-nt-1))
     groups=Dict{String,Vector{Any}}("train"=>shuffled[1:nt],"validation"=>shuffled[nt+1:nt+nv],"test"=>shuffled[nt+nv+1:end])
     ids=Dict{String,Vector{Any}}()
     for (name,ss) in groups; ids[name]=unique(d[:trajectory_id][findall(in(ss),d[:seed])]); end
-    (strategy="seed", random_seed=seed, seeds=groups, trajectory_ids=ids,
+    split_rows=Dict(k=>Dict("trajectory_ids"=>v,"seeds"=>groups[k]) for (k,v) in ids)
+    (strategy="seed", random_seed=seed, seeds=groups, trajectory_ids=ids, splits=split_rows,
      leakage=leakage_audit(groups))
 end
 
@@ -44,7 +45,7 @@ end
 
 """Build a raw normalized feature matrix from one row per transition."""
 function feature_matrix(source::AbstractString)
-    d=read_transitions(source); n=length(d[:trajectory_id]); cols=Symbol[]; values=Vector{Vector{Float64}}()
+    d=Research.read_transitions(source); n=length(d[:trajectory_id]); cols=Symbol[]; values=Vector{Vector{Float64}}()
     for c in REQUIRED_COLUMNS
         c in (:trajectory_id,:seed,:generation,:lineage,:dot_id,:timestep,:trajectory_step,:is_trajectory_start,:is_trajectory_end,:censored,:alive,:cause_of_death,:schema_version,:experiment,:environment_id) && continue
         c in (:genome_speed,:genome_vision,:genome_metabolism,:genome_aggression,:genome_longevity,:position_x,:position_y,:heading,:age) && continue

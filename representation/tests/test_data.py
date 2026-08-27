@@ -21,7 +21,9 @@ def bundle():
 
 @pytest.fixture(scope="module")
 def split(bundle):
-    return d.build_split_manifest(bundle.table)
+    tids = sorted(set(bundle.table.column("trajectory_id").to_pylist()))
+    cut = max(1, len(tids) // 2)
+    return {"splits": {"train": {"trajectory_ids": tids[:cut]}, "val": {"trajectory_ids": tids[cut:]}, "test": {"trajectory_ids": tids[cut:]}}}
 
 
 def _short_tid(table):

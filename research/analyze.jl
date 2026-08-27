@@ -17,6 +17,13 @@ function arg(args, flag)
     i=findfirst(==(flag),args); i === nothing && error("missing $flag")
     i == length(args) && error("missing value for $flag"); args[i+1]
 end
+function plain(x)
+    x isa NamedTuple && return Dict(string(k)=>plain(v) for (k,v) in pairs(x))
+    x isa AbstractDict && return Dict(string(k)=>plain(v) for (k,v) in x)
+    x isa AbstractArray && return [plain(v) for v in x]
+    x isa AbstractFloat && isnan(x) && return "undefined"
+    x
+end
 length(ARGS) < 1 && (usage(); exit(1))
 try
     cmd=ARGS[1]; dataset=arg(ARGS,"--dataset"); output=arg(ARGS,"--output")
@@ -25,7 +32,7 @@ try
              cmd == "validate" ? Research.Dataset.validate(dataset) :
              cmd == "split" ? Research.Dataset.split_by_seed(dataset) :
              cmd == "audit" ? Research.leakage_audit(dataset,arg(ARGS,"--splits")) : error("unknown command $cmd")
-    open(output,"w") do io; TOML.print(io, Dict(string(k)=>v for (k,v) in pairs(result) if k != :descriptors)); end
+    open(output,"w") do io; TOML.print(io, plain(Dict(string(k)=>v for (k,v) in pairs(result) if k != :descriptors))); end
     println(output)
 catch e
     println(stderr, "research analysis failed: ", sprint(showerror,e)); exit(1)
