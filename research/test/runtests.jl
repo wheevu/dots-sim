@@ -4,6 +4,8 @@ using .Research
 using .Research.Scientific
 using .Research.Evaluation
 using .Research.Contracts
+using .Research.Dataset
+using .Research.Baselines
 
 @testset "Julia research layer" begin
     data = Dict{Symbol,Vector}(
@@ -32,6 +34,21 @@ end
     @test :genome_speed ∉ PRIMARY_FEATURE_COLUMNS
     @test :movement_delta_x in PRIMARY_FEATURE_COLUMNS
     @test :cooperation_rate in DESCRIPTOR_COLUMNS
+end
+
+@testset "dataset split contract" begin
+    d=Dict(:trajectory_id=>[1,1,2,2],:seed=>[1,1,2,2],:generation=>[1,1,1,1],:lineage=>[1,1,2,2],
+      :trajectory_step=>[1,2,1,2],:is_trajectory_start=>[true,false,true,false],:is_trajectory_end=>[false,true,false,true])
+    for c in REQUIRED_COLUMNS
+        haskey(d,c) || (d[c]=c in (:schema_version,:experiment,:environment_id) ? ["x","x","x","x"] : c in (:is_trajectory_start,:is_trajectory_end,:censored,:alive) ? [true,false,true,false] : zeros(4))
+    end
+    @test leakage_audit(Dict("train"=>[1],"test"=>[2])).ok
+end
+
+@testset "baseline math" begin
+    x=[1.0 2; 2 4; 3 6; 4 8]
+    b=Baselines.pca_baseline(x;components=1)
+    @test size(b.matrix)==(4,1)
 end
 
 @testset "Julia scientific primitives" begin

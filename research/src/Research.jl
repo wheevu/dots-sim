@@ -6,6 +6,12 @@ include("Contracts.jl")
 using .Contracts
 include("Evaluation.jl")
 using .Evaluation
+include("Dataset.jl")
+using .Dataset
+include("Baselines.jl")
+using .Baselines
+include("Figures.jl")
+using .Figures
 
 using Arrow
 using Statistics
