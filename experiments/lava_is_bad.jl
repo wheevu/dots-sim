@@ -3,18 +3,13 @@
 # bloodlines become cautious cowards and others evolve "FUCK IT WE BALL".
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 include("../viz/visualize.jl")
 
-cfg = default_config(;
-    n_dots = 200,
-    n_food = 60,
-    lava = true,
-    max_ticks = 300,
-)
+cfg = experiment_spec("lava").config
+SEED = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 
 println("dots-sim // lava_is_bad")
 println("Lava appeared. Plotting evolved risk tolerance in 3... 2... 1...")
-live_view(cfg; generations = 200)
+live_view(cfg; seed=SEED, generations=200)

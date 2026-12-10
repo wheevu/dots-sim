@@ -9,9 +9,8 @@
 #   julia --project=. experiments/the_dots_learn_to_lie.jl
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Makie, GLMakie, Statistics, Random
 include("../viz/theme.jl")
 
@@ -20,11 +19,11 @@ N_DOTS  = 200
 N_FOOD  = 120
 N_GENS  = 600
 OUT_DIR = joinpath(@__DIR__, "evidence")
+SEED = isempty(ARGS) ? 20240823 : parse(Int, first(ARGS))
 # -----------------------------------------------------------------------
 
 mkpath(OUT_DIR)
-cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD,
-                     society=true, predation=false, max_ticks=300)
+cfg = experiment_spec("society"; n_dots=N_DOTS, n_food=N_FOOD).config
 
 println("running $N_GENS generations of society...")
 
@@ -70,8 +69,8 @@ function lineage_mix(world)
     return agg
 end
 
-function run_m2(cfg, N_GENS)
-    world = create_world(Random.MersenneTwister(20240823), cfg)
+function run_m2(cfg, N_GENS; seed=SEED)
+    world = create_world(seed, cfg; rng_type=Random.MersenneTwister)
     gens = Int[]; fcoop = Float32[]; fdef = Float32[]; flie = Float32[]
     bfit = Float32[]; afit = Float32[]
     first_lie_gen = 0
@@ -81,10 +80,11 @@ function run_m2(cfg, N_GENS)
         for t in 1:cfg.max_ticks
             step_world!(world)
         end
+        metrics = generation_metrics!(world)
         m = behaviour_mix(world)
         push!(gens, g)
         push!(fcoop, m.fcoop); push!(fdef, m.fdef); push!(flie, m.flie)
-        push!(bfit, world.best_fitness); push!(afit, world.avg_fitness)
+        push!(bfit, metrics.best_fitness); push!(afit, metrics.avg_fitness)
         if first_lie_gen == 0 && m.flie > m.fcoop
             first_lie_gen = g
         end
@@ -99,7 +99,7 @@ function run_m2(cfg, N_GENS)
                     "defect=$(round(m.fdef, digits=2))  lie=$(round(m.flie, digits=2))  " *
                     "best=$(round(world.best_fitness, digits=1))")
         end
-        world = next_generation!(world)
+        g < N_GENS && next_generation!(world)
     end
     return (gens=gens, fcoop=fcoop, fdef=fdef, flie=flie,
             bfit=bfit, afit=afit, first_lie_gen=first_lie_gen,

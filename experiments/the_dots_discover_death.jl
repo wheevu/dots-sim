@@ -8,9 +8,8 @@
 #   julia --project=. experiments/the_dots_discover_death.jl
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Makie, GLMakie, Statistics, Random
 include("../viz/theme.jl")
 
@@ -19,16 +18,16 @@ N_DOTS  = 150
 N_FOOD  = 45          # scarce enough that leftovers matter
 N_GENS  = 600
 OUT_DIR = joinpath(@__DIR__, "evidence")
+SEED = isempty(ARGS) ? 31337 : parse(Int, first(ARGS))
 # -----------------------------------------------------------------------
 
 mkpath(OUT_DIR)
-cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD,
-                     death=true, lifespan_base=200, max_ticks=300)
+cfg = experiment_spec("death"; n_dots=N_DOTS, n_food=N_FOOD).config
 
 println("running $N_GENS generations of mortality...")
 
-function run_m3(cfg, N_GENS)
-    world = create_world(Random.MersenneTwister(31337), cfg)
+function run_m3(cfg, N_GENS; seed=SEED)
+    world = create_world(seed, cfg; rng_type=Random.MersenneTwister)
     gens = Int[]
     d_starve = Int[]; d_age = Int[]; d_violence = Int[]
     long_mean = Float32[]; long_best = Float32[]
@@ -63,7 +62,8 @@ function run_m3(cfg, N_GENS)
             println("gen $g  deaths starve/age=$s/$a  corpses eaten=$scav  " *
                     "longevity=$(round(mean(lv), digits=2))")
         end
-        next_generation!(world)
+        generation_metrics!(world)
+        g < N_GENS && next_generation!(world)
     end
     return (gens=gens, d_starve=d_starve, d_age=d_age, d_violence=d_violence,
             long_mean=long_mean, long_best=long_best,

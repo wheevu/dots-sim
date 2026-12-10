@@ -26,6 +26,7 @@ end
 """Create deterministic whole-seed splits. Split before any windowing."""
 function split_by_seed(source::AbstractString; seed=0, train_fraction=.7, validation_fraction=.15)
     d=Research.read_transitions(source); seeds=sort(unique(d[:seed])); rng=MersenneTwister(seed); shuffled=shuffle(rng,seeds); n=length(seeds)
+    n >= 3 || error("whole-seed train/validation/test splitting requires at least three seeds")
     nt=max(1,round(Int,n*train_fraction)); nv=max(1,round(Int,n*validation_fraction)); nt+nv<n || (nv=max(1,n-nt-1))
     groups=Dict{String,Vector{Any}}("train"=>shuffled[1:nt],"validation"=>shuffled[nt+1:nt+nv],"test"=>shuffled[nt+nv+1:end])
     ids=Dict{String,Vector{Any}}()
@@ -47,7 +48,13 @@ end
 function feature_matrix(source::AbstractString)
     d=Research.read_transitions(source); n=length(d[:trajectory_id]); cols=Symbol[]; values=Vector{Vector{Float64}}()
     for c in REQUIRED_COLUMNS
-        c in (:trajectory_id,:seed,:generation,:lineage,:dot_id,:timestep,:trajectory_step,:is_trajectory_start,:is_trajectory_end,:censored,:alive,:cause_of_death,:schema_version,:experiment,:environment_id) && continue
+        c in (:trajectory_id,:seed,:generation,:lineage,:dot_id,:birth_id,:genome_id,
+              :parent_a_id,:parent_b_id,:birth_generation,:timestep,:trajectory_step,
+              :is_trajectory_start,:is_trajectory_end,:censored,:alive,
+              :cause_of_death,:private_state,:signal_source_birth_id,
+              :schema_version,:dataset_protocol_version,:protocol_id,
+              :experiment_spec_hash,:experiment,:scenario_family,:environment_id,
+              :intent_eat,:intent_attack,:intent_signal) && continue
         c in (:genome_speed,:genome_vision,:genome_metabolism,:genome_aggression,:genome_longevity,:position_x,:position_y,:heading,:age) && continue
         push!(cols,c); push!(values,Float64.(d[c]))
     end

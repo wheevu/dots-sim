@@ -8,9 +8,8 @@
 #   julia --project=. experiments/the_dots_discover_cannibalism.jl
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Makie, GLMakie, Statistics, Random
 include("../viz/theme.jl")
 
@@ -19,18 +18,16 @@ N_DOTS  = 200
 N_FOOD  = 120
 N_GENS  = 600
 OUT_DIR = joinpath(@__DIR__, "evidence")
+SEED    = isempty(ARGS) ? 70707 : parse(Int, first(ARGS))
 # -----------------------------------------------------------------------
 
 mkpath(OUT_DIR)
-cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD,
-                     death=true, predation=true,
-                     aggression_base=0.0, lifespan_base=300, max_ticks=300,
-                     kill_reward=1.8, kill_energy=1.5, attack_cost=0.001)
+cfg = experiment_spec("cannibalism"; n_dots=N_DOTS, n_food=N_FOOD).config
 
 println("running $N_GENS generations of cannibalism...")
 
-function run_m35(cfg, N_GENS)
-    world = create_world(Random.MersenneTwister(70707), cfg)
+function run_m35(cfg, N_GENS; seed=SEED)
+    world = create_world(seed, cfg; rng_type=Random.MersenneTwister)
     gens = Int[]
     kills = Int[]; corpses_eaten = Int[]
     agg_mean = Float32[]; agg_best = Float32[]
@@ -70,7 +67,8 @@ function run_m35(cfg, N_GENS)
                     "aggression=$(round(mean(agi), digits=2))  " *
                     "meat share=$(round(100*me/max(1,me+pe), digits=0))%")
         end
-        next_generation!(world)
+        generation_metrics!(world)
+        g < N_GENS && next_generation!(world)
     end
     return (gens=gens, kills=kills, corpses_eaten=corpses_eaten,
             agg_mean=agg_mean, agg_best=agg_best,

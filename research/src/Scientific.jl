@@ -1,7 +1,7 @@
 module Scientific
 
 export Standardizer, PCAResult, fit_standardizer, transform, fit_pca,
-       r2, mae, spearman, linear_regression, embedding_diagnostics,
+       r2, mae, rmse, spearman, linear_regression, embedding_diagnostics,
        pairwise_distances, behavioral_distance, retrieve, representation_report
 
 using LinearAlgebra
@@ -43,6 +43,7 @@ function r2(y, pred)
     1-sum((yy.-pp).^2)/den
 end
 mae(y,pred)=mean(abs.(Float64.(y).-Float64.(pred)))
+rmse(y,pred)=sqrt(mean((Float64.(y).-Float64.(pred)).^2))
 
 function _ranks(x)
     o=sortperm(x); r=zeros(Float64,length(x)); r[o]=1:length(x); r

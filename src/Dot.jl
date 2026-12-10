@@ -1,9 +1,14 @@
 # src/Dot.jl
-# A dot: a tiny agent. The struct lives here; the sensing and acting
-# logic lives in World.jl because it must read the whole world at once.
+# A dot: a tiny agent. The struct lives here; world-dependent behavior is
+# split across the sensing, movement, feeding, combat, social, and mortality modules.
 
 mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
-    id::Int
+    id::Int                 # generation-local slot id
+    birth_id::Int64         # persistent identity across this agent's life
+    genome_id::Int64        # identity of this birth's inherited genome
+    parent_a_id::Int64
+    parent_b_id::Int64
+    birth_generation::Int
     pos::SVector{2, T}
     vel::SVector{2, T}
     heading::T            # facing angle, radians
@@ -21,9 +26,13 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
     coop_count::Int      # times this dot mutually cooperated (society)
     defect_count::Int    # times this dot defected on a cooperator (society)
     lie_count::Int       # times it signalled friendly but defected (society)
-    trust::Dict{Int, Float64}  # lineage id -> running opinion (-2 bad .. +2 good)
+    punishment_count::Int
+    deception_attempt_count::Int
+    robbery_count::Int
+    social_opportunities::Int
+    trust::Dict{Int, T}  # lineage id -> running opinion (-2 bad .. +2 good)
     signal::T             # most recent broadcast (society experiment)
-    attacked_this_tick::Bool   # set in the predation step; drives the language game
+    private_state::UInt8   # M4 hidden state: 0 none, 1 safe, 2 needs help
     comm_send::Int        # times this dot's broadcast was understood (language)
     comm_recv::Int        # times this dot reacted to a broadcast (language)
     attacks_attempted::Int   # raw A_ATTACK > 0 emitted this tick (bookkeeping only)
@@ -32,15 +41,20 @@ mutable struct Dot{T<:AbstractFloat, IN, HID, OUT}
 end
 
 function make_dot(rng::AbstractRNG, id::Int, genome::Genome{T, IN, HID, OUT},
-                  width::T, height::T, start_energy::T) where {T, IN, HID, OUT}
+                  width::T, height::T, start_energy::T;
+                  birth_id::Integer=id, genome_id::Integer=birth_id,
+                  parent_a_id::Integer=0, parent_b_id::Integer=0,
+                  birth_generation::Int=1) where {T, IN, HID, OUT}
     pos = SVector{2, T}(rand(rng, T) * width, rand(rng, T) * height)
     heading = rand(rng, T) * T(2π)
     Dot{T, IN, HID, OUT}(
-        id, pos, SVector{2, T}(0, 0), heading,
+        id, Int64(birth_id), Int64(genome_id), Int64(parent_a_id),
+        Int64(parent_b_id), birth_generation,
+        pos, SVector{2, T}(0, 0), heading,
         start_energy, 0, true, genome,
         zero(T), 0, 0, 0, 0, 0, false, 0, 0, 0,
-        Dict{Int, Float64}(), zero(T),
-        false, 0, 0, 0, 0,
+        0, 0, 0, 0, Dict{Int, T}(), zero(T),
+        UInt8(0), 0, 0, 0, 0,
         SVector{OUT, T}(zeros(T, OUT)),
     )
 end
@@ -64,9 +78,13 @@ function reset_dot!(d::Dot{T, IN, HID, OUT}, rng::AbstractRNG,
     d.coop_count    = 0
     d.defect_count  = 0
     d.lie_count     = 0
+    d.punishment_count = 0
+    d.deception_attempt_count = 0
+    d.robbery_count = 0
+    d.social_opportunities = 0
     empty!(d.trust)
     d.signal      = zero(T)
-    d.attacked_this_tick = false
+    d.private_state = UInt8(0)
     d.comm_send   = 0
     d.comm_recv   = 0
     d.attacks_attempted = 0

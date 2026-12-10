@@ -26,7 +26,7 @@ end
 function mutate(rng::AbstractRNG, g::Genome{T, IN, HID, OUT};
                 evo::EvoParams{T}=EvoParams(T)) where {T, IN, HID, OUT}
     jitter(x) = if rand(rng) < evo.trait_rate
-        clamp(x + randn(rng, T) * evo.trait_scale, T(0.2), T(3.0))
+        clamp(x + randn(rng, T) * evo.trait_scale, evo.trait_min, evo.trait_max)
     else
         x
     end
@@ -35,8 +35,8 @@ function mutate(rng::AbstractRNG, g::Genome{T, IN, HID, OUT};
         jitter(g.speed),
         jitter(g.vision),
         jitter(g.metabolism),
-        clamp(jitter(g.aggression), T(0.0), T(3.0)),
-        clamp(jitter(g.longevity), T(0.2), T(3.0)),
+        clamp(jitter(g.aggression), zero(T), evo.trait_max),
+        clamp(jitter(g.longevity), evo.trait_min, evo.trait_max),
         g.lineage,
     )
 end

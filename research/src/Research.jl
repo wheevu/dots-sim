@@ -22,7 +22,8 @@ using TOML
 const EVENT_COLUMNS = [
     :cooperation_interactions, :defection_interactions,
     :deception_interactions, :attacks_attempted, :attacks_received,
-    :food_eaten, :corpse_consumption, :kills,
+    :punishment_interactions, :deception_attempts, :successful_robberies,
+    :social_opportunities, :food_eaten, :corpse_consumption, :kills,
 ]
 
 """Read one Arrow file or every generation file below a dataset directory."""
@@ -32,6 +33,7 @@ function read_transitions(source::AbstractString)
     else
         found = String[]
         for (dir, _, names) in walkdir(source)
+            basename(dir) == "transitions" || continue
             append!(found, joinpath.(dir, filter(endswith(".arrow"), names)))
         end
         sort(found)
@@ -70,14 +72,26 @@ function descriptors(data)
             path = sum(sqrt.(dx.^2 .+ dy.^2))
         end
         displacement = n > 1 ? hypot(Float64(data[:position_x][ix[end]])-Float64(data[:position_x][ix[1]]), Float64(data[:position_y][ix[end]])-Float64(data[:position_y][ix[1]])) : 0.0
-        total_social = s(:cooperation_interactions)+s(:defection_interactions)+s(:deception_interactions)
+        opportunities = s(:social_opportunities)
+        total_social = s(:cooperation_interactions)+s(:defection_interactions)+
+                       s(:punishment_interactions)
+        denominator = max(1.0, opportunities)
         push!(out, (trajectory_id=id, seed=data[:seed][ix[1]], generation=data[:generation][ix[1]], lineage=data[:lineage][ix[1]],
-         observed_steps=n, cooperation_rate=s(:cooperation_interactions)/n,
-         defection_rate=s(:defection_interactions)/n, deception_rate=s(:deception_interactions)/n,
+         scenario_family=data[:scenario_family][ix[1]],
+         observed_steps=n, cooperation_rate=s(:cooperation_interactions)/denominator,
+         defection_rate=s(:defection_interactions)/denominator,
+         deception_rate=s(:deception_interactions)/denominator,
          attack_rate=s(:attacks_attempted)/n, signal_rate=mean(abs.(Float64.(data[:signal_emitted][ix]))),
-         interaction_frequency=total_social/n, survival_duration=n,
+         interaction_frequency=opportunities/n, interaction_opportunities=opportunities,
+         punishment_rate=s(:punishment_interactions)/denominator,
+         robbery_rate=s(:successful_robberies)/denominator,
+         ambiguous=opportunities < 3, survival_duration=n,
+         mean_energy=mean(Float64.(data[:energy][ix])),
+         mean_position_x=mean(Float64.(data[:position_x][ix])),
+         mean_position_y=mean(Float64.(data[:position_y][ix])),
          movement_efficiency=path > 0 ? displacement/path : 0.0,
-         energy_efficiency=NaN, cooperation_share=total_social > 0 ? s(:cooperation_interactions)/total_social : 0.0))
+         energy_efficiency=(s(:food_eaten)+s(:corpse_consumption))/max(1.0,path),
+         cooperation_share=total_social > 0 ? s(:cooperation_interactions)/total_social : 0.0))
     end
     out
 end

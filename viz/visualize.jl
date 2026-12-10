@@ -7,10 +7,10 @@ using GLMakie
 using Random
 include("theme.jl")
 
-function live_view(config::SimConfig; generations::Int=150, fps::Int=30)
+function live_view(config::SimConfig; seed::Integer, generations::Int=150, fps::Int=30)
     GLMakie.activate!()
-    rng = Xoshiro(42)
-    world = create_world(rng, config)
+    world = create_world(seed, config)
+    generation_results = GenerationResult{typeof(config.width)}[]
 
     fig = Figure(size=(760, 760); backgroundcolor=DOTS_BG)
     ax = Axis(fig[1, 1]; aspect=DataAspect(), backgroundcolor=DOTS_AX_BG,
@@ -49,8 +49,12 @@ function live_view(config::SimConfig; generations::Int=150, fps::Int=30)
             ax.title = "dot-sim · gen $gen · tick $t · best=$(round(world.best_fitness, digits=2)) · alive=$(count(d -> d.alive, world.dots))"
             yield()
             sleep(1 / fps)
+            any(d -> d.alive, world.dots) || break
         end
-        next_generation!(world)
+        metrics = generation_metrics!(world)
+        push!(generation_results, GenerationResult(metrics))
+        gen < generations && next_generation!(world)
     end
-    return world
+    return RunResult(world, UInt64(seed), string(nameof(typeof(world.rng))),
+                     generation_results, nothing)
 end

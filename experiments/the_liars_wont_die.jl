@@ -14,9 +14,8 @@
 #   julia --project=. experiments/the_liars_wont_die.jl
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Makie, GLMakie, Statistics, Random
 include("../viz/theme.jl")
 
@@ -27,8 +26,7 @@ POST_GENS  = 250
 OUT_DIR    = joinpath(@__DIR__, "evidence")
 
 mkpath(OUT_DIR)
-cfg = default_config(; n_dots=200, n_food=120,
-                     society=true, predation=false, max_ticks=300)
+cfg = experiment_spec("society").config
 
 function step_gen!(w)
     for t in 1:w.config.max_ticks
@@ -50,13 +48,13 @@ mixfractions(w) = begin
 end
 
 function equilibrate(seed)
-    rng = Xoshiro(seed)
-    w = create_world(rng, cfg)
+    w = create_world(seed, cfg)
     hist_flie = Float32[]
     for g in 1:EQUIL_GENS
         step_gen!(w)
         push!(hist_flie, mixfractions(w).flie)
-        next_generation!(w)
+        generation_metrics!(w)
+        g < EQUIL_GENS && next_generation!(w)
     end
     return w
 end
@@ -82,9 +80,19 @@ function repopulate!(w, rng, majority, minority, p::Float64)
             majority[rand(rng, eachindex(majority))]
         end
         g = mutate(rng, src.genome; evo=w.config.evo)
-        dots[i] = make_dot(rng, i, g, w.config.width, w.config.height, w.config.start_energy)
+        birth_id = w.next_birth_id
+        genome_id = w.next_genome_id
+        w.next_birth_id += 1
+        w.next_genome_id += 1
+        dots[i] = make_dot(
+            rng, i, g, w.config.width, w.config.height, w.config.start_energy;
+            birth_id, genome_id, parent_a_id=src.birth_id,
+            birth_generation=w.generation,
+        )
     end
     w.dots = dots
+    w.tick = 0
+    w.evaluation_finalized = false
     return w
 end
 
@@ -105,7 +113,8 @@ function invasion(seed, kind::Symbol)
         step_gen!(eq)
         m = mixfractions(eq)
         push!(fcoop, m.fcoop); push!(flie, m.flie); push!(fdef, m.fdef)
-        next_generation!(eq)
+        generation_metrics!(eq)
+        g < POST_GENS && next_generation!(eq)
     end
     return (fcoop=fcoop, flie=flie, fdef=fdef)
 end

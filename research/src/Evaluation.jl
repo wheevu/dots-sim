@@ -1,6 +1,7 @@
 module Evaluation
 
-export read_embeddings, align_embeddings, descriptor_probes, retrieval_report, TARGETS
+export read_embeddings, align_embeddings, descriptor_probes,
+       descriptor_probe_protocol, retrieval_report, TARGETS
 
 using Arrow
 using Statistics
@@ -37,7 +38,7 @@ end
 
 function _target_matrix(rows, target)
     vals=Float64[getproperty(d,target) for d in rows]
-    keep=findall(isfinite,vals); vals,keep
+    keep=findall(isfinite,vals); vals[keep],keep
 end
 
 """Held-out linear and ridge descriptor probes over already aligned rows."""
@@ -52,8 +53,40 @@ function descriptor_probes(train, test; ridge=1.0)
         β=linear_regression(A,yt); γ=linear_regression(A,yt;λ=ridge)
         p= B*β; q=B*γ
         reports[string(target)]=(n_train=length(yt),n_test=length(yv),
-            linear=(r2=r2(yv,p),mae=mae(yv,p),spearman=spearman(yv,p)),
-            ridge=(r2=r2(yv,q),mae=mae(yv,q),spearman=spearman(yv,q)))
+            linear=(r2=r2(yv,p),mae=mae(yv,p),rmse=rmse(yv,p),spearman=spearman(yv,p)),
+            ridge=(r2=r2(yv,q),mae=mae(yv,q),rmse=rmse(yv,q),spearman=spearman(yv,q)))
+    end
+    reports
+end
+
+"""Tune ridge strength on validation rows, then touch test targets once."""
+function descriptor_probe_protocol(train, validation, test; lambdas=(0.0, 0.01, 0.1, 1.0, 10.0))
+    reports=Dict{String,Any}()
+    for target in TARGETS
+        ytrain,ktrain=_target_matrix(train.descriptors,target)
+        yval,kval=_target_matrix(validation.descriptors,target)
+        ytest,ktest=_target_matrix(test.descriptors,target)
+        (isempty(ktrain) || isempty(kval) || isempty(ktest)) && continue
+        xtrain=train.embeddings[ktrain,:]; xval=validation.embeddings[kval,:]
+        xtest=test.embeddings[ktest,:]
+        A=hcat(ones(size(xtrain,1)),xtrain)
+        B=hcat(ones(size(xval,1)),xval)
+        C=hcat(ones(size(xtest,1)),xtest)
+        candidates=NamedTuple[]
+        for lambda in lambdas
+            beta=linear_regression(A,ytrain;λ=lambda)
+            prediction=B*beta
+            push!(candidates,(lambda=Float64(lambda),rmse=rmse(yval,prediction)))
+        end
+        selected=candidates[argmin(getfield.(candidates,:rmse))]
+        beta=linear_regression(A,ytrain;λ=selected.lambda)
+        prediction=C*beta
+        reports[string(target)]=(
+            n_train=length(ytrain),n_validation=length(yval),n_test=length(ytest),
+            selected_lambda=selected.lambda,validation=candidates,
+            test=(r2=r2(ytest,prediction),mae=mae(ytest,prediction),
+                  rmse=rmse(ytest,prediction),spearman=spearman(ytest,prediction)),
+        )
     end
     reports
 end

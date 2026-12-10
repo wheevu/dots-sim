@@ -198,14 +198,9 @@ def _cmd_validate(args) -> int:
     output = os.path.join(args.dataset, ".dots-repr-validation.toml") if os.path.isdir(args.dataset) else args.dataset + ".validation.toml"
     result = subprocess.run([_resolve_julia(), "--project=" + os.path.join(root, "research"), os.path.join(root, "research", "analyze.jl"), "validate", "--dataset", args.dataset, "--output", output], cwd=root)
     if result.returncode != 0: return result.returncode
-    with open(output, "rb") as f: report = tomllib.load(f)
-    ok = bool(report.get("ok", False))
-    # Tolerate either (ok, report) or just report.
-    if isinstance(result, tuple) and len(result) == 2:
-        ok, report = result
-    else:
-        report = result
-        ok = bool(report.get("valid", True)) if isinstance(report, dict) else True
+    with open(output, "rb") as f:
+        report = tomllib.load(f)
+    ok = bool(report.get("ok", report.get("valid", False)))
     if args.json:
         if hasattr(report, "to_dict"):
             report = report.to_dict()
@@ -222,9 +217,17 @@ def _cmd_split(args) -> int:
     if not os.path.exists(args.dataset):
         raise CLIError(f"dataset not found: {args.dataset}", code=66)
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    result = subprocess.run([_resolve_julia(), "--project=" + os.path.join(root, "research"), os.path.join(root, "research", "analyze.jl"), "split", "--dataset", args.dataset, "--output", args.output], cwd=root)
+    result = subprocess.run([
+        _resolve_julia(), "--project=" + os.path.join(root, "research"),
+        os.path.join(root, "research", "analyze.jl"), "split", "--dataset", args.dataset,
+        "--seed", str(args.seed), "--train-fraction", str(args.train_frac),
+        "--val-fraction", str(args.val_frac),
+        "--output", args.output,
+    ], cwd=root)
     if result.returncode != 0: return result.returncode
-    report = {"status": "generated", "path": args.output, "owner": "julia"}
+    import tomllib
+    with open(args.output, "rb") as file_handle:
+        report = tomllib.load(file_handle)
     if args.json:
         emit_json(report if isinstance(report, dict) else {"report": report})
     else:
@@ -278,12 +281,13 @@ def _cmd_embed(args) -> int:
     import torch, json, tomllib, numpy as np
     from torch.utils.data import DataLoader
     from .io import load_dataset
-    from .checkpoints import load_checkpoint, reconstruct_model
+    from .checkpoints import load_checkpoint, reconstruct_model, validate_checkpoint_dataset
     from .normalization import Normalizer
     from .data import TrajectoryWindowDataset, collate_windows
     from .training import extract_embeddings
     ck = load_checkpoint(args.checkpoint); model = reconstruct_model(ck)
     bundle=load_dataset(args.dataset)
+    validate_checkpoint_dataset(ck, bundle)
     with open(args.splits, "rb") as f: sm=tomllib.load(f) if args.splits.endswith((".toml", ".json")) else json.load(f)
     sp=sm["splits"][args.split]
     norm=Normalizer.from_dict(ck["normalizer"]) if isinstance(ck.get("normalizer"),dict) and "feature_columns" in ck["normalizer"] else None

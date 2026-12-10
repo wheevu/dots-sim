@@ -11,7 +11,7 @@ repo=normpath(joinpath(@__DIR__, "..")); runs=Any[]
 for (si, scenario) in enumerate(matrix["scenario"])
     for j in 0:(matrix["seeds_per_family"]-1)
         seed=6000+(si-1)*100+j; dataset=joinpath(output,"$(scenario["name"])-seed-$(seed)")
-        cmd=["julia","--project=$(joinpath(repo,"trajectory"))",joinpath(repo,"trajectory","export_trajectories.jl"),"--experiment","society","--seed",string(seed),"--generations",string(matrix["generations"]),"--output",dataset,"--n-dots",string(matrix["n_dots"]),"--n-food",string(matrix["n_food"]),"--max-ticks",string(matrix["max_ticks"])]
+        cmd=["julia","--project=$(joinpath(repo,"trajectory"))",joinpath(repo,"trajectory","export_trajectories.jl"),"export","--experiment","society","--scenario-family",scenario["name"],"--protocol-id","study2-v$(matrix["version"])-$(scenario["name"])","--seed",string(seed),"--generations",string(matrix["generations"]),"--output",dataset,"--n-dots",string(matrix["n_dots"]),"--n-food",string(matrix["n_food"]),"--max-ticks",string(matrix["max_ticks"])]
         for (key,flag) in (("social_radius","--social-radius"),("social_bonus","--social-bonus"),("social_steal","--social-steal"),("social_reward","--social-reward"),("comm_bonus","--comm-bonus"))
             push!(cmd,flag); push!(cmd,string(scenario[key]))
         end

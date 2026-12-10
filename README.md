@@ -25,6 +25,9 @@ The only optimizer is survive, reproduce, mutate, repeat.
 | Cannibalism | Aggression saturates near 3.0 and corpses eaten tracks kills nearly one for one |
 | Language | Stranger decode accuracy reaches about 66% against a 50% coin flip, with roughly 0.08 bits of mutual information |
 
+The measured rows above are historical demo artifacts.
+The revised two-state, held-out-seed protocol is implemented but its figures must be regenerated before those numbers are treated as current evidence.
+
 <table>
   <tr>
     <td><img src="experiments/evidence/fitness.png" alt="Best and average fitness over generations"></td>
@@ -57,6 +60,12 @@ Cooperation survives because dots remember cheating bloodlines, and the liars ke
 Evolution does not abolish death.
 It rations it.
 
+## Baseline tick cost
+
+The one-thread `step_world!` baseline is 4,284 ticks/s at 200 dots, 562 ticks/s at 1,000 dots, and 9.08 ticks/s at 10,000 dots on an Apple M1 with Julia 1.12.6.
+The timed operation excludes world construction and uses no food or tracing.
+See [`docs/benchmarks.md`](docs/benchmarks.md) for the harness and caveats.
+
 The language experiment is the honest disappointment.
 The dots develop a detectable shared signal, but the code stays fragile because speakers will not differentiate until listeners decode, and listeners will not decode until speakers differentiate.
 They invented the beginning of a language, which is still more than I expected from an 8 by 8 by 6 brain.
@@ -72,3 +81,6 @@ Seeds, protocol IDs, hashes, replay digests, and recorded evidence keep the expe
 [Run the experiments and read the correctness contracts](GUIDE.md).
 
 - [Representation learning](docs/representation-learning.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Trajectory schema](docs/trajectory-schema.md)
+- [Benchmarks](docs/benchmarks.md)

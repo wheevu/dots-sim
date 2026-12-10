@@ -1,0 +1,15 @@
+name = "DotsSimBenchmarks"
+uuid = "b0f18a76-75bb-4d28-92b1-1f1a4f87a8fd"
+version = "0.1.0"
+
+[deps]
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+DotsSim = "d6a530d7-8967-420d-aa50-171ad4327e9f"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
+[compat]
+julia = "1.10"
+BenchmarkTools = "1"
+
+[sources]
+DotsSim = {path = ".."}

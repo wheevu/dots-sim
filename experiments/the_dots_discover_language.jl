@@ -1,249 +1,252 @@
-# the_dots_discover_language.jl
-# M4: the dots discover language. One scalar broadcast channel, one hidden
-# state per dot (thriving / struggling / under attack) that no neighbour can
-# see. If a listener reacts the way that fits the speaker's hidden state, both
-# earn a small bonus. That is a Lewis signaling game. Under that pressure the
-# population must agree on a code - which signal means which state, and which
-# reaction to make - and a shared, decodable vocabulary crystallizes. We
-# measure it in bits of mutual information between the hidden state and the
-# broadcast, and between the broadcast and the listener's reaction.
+# M4: a two-state Lewis signaling game with seed-level evidence.
 #
-#   julia --project=. experiments/the_dots_discover_language.jl
+# Each speaker privately observes SAFE or NEEDS_HELP through its own energy
+# sensor. A listener receives that speaker's scalar broadcast and bearing.
+# Both earn fitness only when the listener's reaction matches the hidden state.
+# The final decoder trains on separate evolutionary seeds and tests once on a
+# held-out seed. Per-tick rows are not treated as independent samples.
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
-using Makie, GLMakie, Statistics, Random, LinearAlgebra
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
+using Makie, GLMakie, Statistics, Random, TOML
 include("../viz/theme.jl")
 
-# --- knobs -------------------------------------------------------------
-N_DOTS  = 300
-N_FOOD  = 80
-N_GENS  = 900
-MAXT    = 200
-OUT_DIR = joinpath(@__DIR__, "evidence")
-# -----------------------------------------------------------------------
-
+const N_DOTS = 300
+const N_GENS = 900
+const SEEDS = [987654321, 987654322, 987654323]
+const OUT_DIR = joinpath(@__DIR__, "evidence")
 mkpath(OUT_DIR)
-# A clean Lewis signaling game: food and death are switched off so the ONLY
-# thing that separates the fit from the unfit is whether a dot can talk. Each
-# generation every dot is privately assigned one of two situations (thriving /
-# struggling); it can feel its own situation via its energy sensor, but its
-# neighbours cannot - they only get its broadcast. If a listener reacts to the
-# broadcast correctly, both profit. Under that pressure a shared code should
-# crystallize. This is the standard, honest way to demonstrate language
-# capacity: isolate the communication pressure, then watch what grammar falls
-# out, rather than hoping it survives the noise of hunger.
-cfg = default_config(; n_dots=N_DOTS, n_food=0,
-                     language=true, predation=false,
-                     aggression_base=0.0, max_ticks=MAXT,
-                     signal_radius=5.0f0, comm_bonus=2.0f0,
-                     start_energy=10.0f0, food_energy=0.0f0,
-                     metabolism_base=0.0f0, vision_cost=0.0f0,
-                     wall_penalty=0.0f0)
 
-# Privately tell each dot its situation by parking its energy at one of two
-# levels. The brain reads that level on S_ENERGY, so it can broadcast it; the
-# neighbour only ever sees the broadcast. Drawn 50/50, independent of fitness,
-# so the state distribution stays balanced instead of collapsing to one mode.
-function assign_states!(world)
-    for d in world.dots
-        d.alive || continue
-        if rand(world.rng) < 0.5
-            d.energy = 0.85f0 * world.config.start_energy
-        else
-            d.energy = 0.15f0 * world.config.start_energy
-        end
+const SPEC = experiment_spec("language"; n_dots=N_DOTS)
+const CFG = SPEC.config
+const STATE_NAMES = Dict(1 => "safe", 2 => "needs help")
+
+function bootstrap_ci(values; iterations=2_000, seed=445)
+    isempty(values) && return (lower=NaN, upper=NaN)
+    rng = Xoshiro(seed)
+    estimates = Float64[]
+    for _ in 1:iterations
+        push!(estimates, mean(values[rand(rng, eachindex(values), length(values))]))
     end
+    sort!(estimates)
+    return (lower=estimates[max(1, ceil(Int, 0.025 * iterations))],
+            upper=estimates[min(iterations, ceil(Int, 0.975 * iterations))])
 end
 
-println("running $N_GENS generations of language...")
-
-const CTX_NAME = Dict(0=>"neutral", 1=>"safe", 2=>"hungry", 3=>"threatened")
-
-function lang_track(world)
-    # mean broadcast value per hidden context, this generation's snapshot
-    sums = Dict(1=>0.0f0, 2=>0.0f0, 3=>0.0f0); cnt = Dict(1=>0, 2=>0, 3=>0)
-    for d in world.dots
-        d.alive || continue
-        c = lang_context(d, world.config)
-        c == 0 && continue
-        sums[c] += d.signal
-        cnt[c]  += 1
+function mutual_information(states, bins; n_states=2, n_bins=8)
+    isempty(states) && return 0.0
+    joint = zeros(Float64, n_states, n_bins)
+    for (state, bin) in zip(states, bins)
+        joint[state, bin] += 1
     end
-    return Dict(c => (cnt[c] == 0 ? NaN32 : sums[c] / cnt[c]) for c in (1, 2, 3))
+    joint ./= sum(joint)
+    rows = sum(joint; dims=2)
+    columns = sum(joint; dims=1)
+    value = 0.0
+    for state in 1:n_states, bin in 1:n_bins
+        p = joint[state, bin]
+        p > 0 && (value += p * log2(p / (rows[state] * columns[bin])))
+    end
+    return value
 end
 
-# Discrete mutual information in bits.
-function mutual_info(xs::AbstractVector{Int}, ys::AbstractVector{Int})
-    n = length(xs)
-    n == 0 && return 0.0
-    px = Dict{Int,Float64}(); py = Dict{Int,Float64}()
-    pxy = Dict{Tuple{Int,Int},Float64}()
-    for (x, y) in zip(xs, ys)
-        px[x] = get(px, x, 0.0) + 1
-        py[y] = get(py, y, 0.0) + 1
-        pxy[(x, y)] = get(pxy, (x, y), 0.0) + 1
-    end
-    mi = 0.0
-    for ((x, y), c) in pxy
-        p = c / n
-        mi += p * log2(p / ((px[x] / n) * (py[y] / n)))
-    end
-    return mi
+signal_bin(value, count) = clamp(floor(Int, (clamp(value, -1, 1) + 1) * count / 2) + 1, 1, count)
+
+function fit_threshold(signals, states)
+    safe = signals[states .== 1]
+    help = signals[states .== 2]
+    threshold = (mean(safe) + mean(help)) / 2
+    safe_high = mean(safe) >= mean(help)
+    return (threshold=threshold, safe_high=safe_high)
 end
 
-function bin_signal(s::Float32, nb::Int=8)
-    t = clamp((s + 1) / 2, 0, 1)
-    return min(nb, 1 + floor(Int, t * nb))
+function decode(model, signal)
+    high = signal >= model.threshold
+    return high == model.safe_high ? 1 : 2
 end
-bin_accel(a::Float32) = a < 0.33f0 ? 1 : (a > 0.66f0 ? 3 : 2)
 
-function run_m4(cfg, N_GENS)
-    world = create_world(Random.MersenneTwister(987654321), cfg)
-    assign_states!(world)
-    gens = Int[]
-    sig_safe = Float32[]; sig_hungry = Float32[]; sig_threat = Float32[]
-    comm_vol = Float32[]   # communications per dot per generation
+accuracy(model, signals, states) =
+    mean(decode(model, signal) == state for (signal, state) in zip(signals, states))
 
-    # detailed samples, only from the final generation
-    sp_ctx = Int[]; sp_sig = Float32[]
-    li_sig = Float32[]; li_reg = Int[]
+function roc_auc(signals, states)
+    positives = signals[states .== 1]
+    negatives = signals[states .== 2]
+    (isempty(positives) || isempty(negatives)) && return NaN
+    wins = sum(p > n ? 1.0 : p == n ? 0.5 : 0.0 for p in positives for n in negatives)
+    raw = wins / (length(positives) * length(negatives))
+    return max(raw, 1 - raw) # polarity-equivalent codes count as the same code
+end
 
-    for g in 1:N_GENS
-        for t in 1:cfg.max_ticks
+function standardized_effect(signals, states)
+    left = signals[states .== 1]
+    right = signals[states .== 2]
+    pooled = sqrt((var(left) + var(right)) / 2)
+    return pooled == 0 ? 0.0 : abs(mean(left) - mean(right)) / pooled
+end
+
+function run_seed(seed)
+    world = create_world(seed, CFG)
+    safe_mean = Float32[]
+    help_mean = Float32[]
+    communication = Float32[]
+    for generation in 1:N_GENS
+        for _ in 1:CFG.max_ticks
             step_world!(world)
-            if g == N_GENS
-                n = length(world.dots)
-                for j in 1:n
-                    d = world.dots[j]; d.alive || continue
-                    c = lang_context(d, cfg)
-                    if c != 0 && abs(d.signal) > 0.05f0
-                        push!(sp_ctx, c); push!(sp_sig, d.signal)
-                    end
-                    # listener side: nearest neighbour it can perceive, and
-                    # the reaction regime its own movement actually expresses
-                    bi = 0; bd = typemax(Float32)
-                    for i in 1:n
-                        i == j && continue
-                        o = world.dots[i]; o.alive || continue
-                        dd = norm(o.pos - d.pos)
-                        if dd < bd && dd <= cfg.signal_radius
-                            bd = dd; bi = i
-                        end
-                    end
-                    if bi != 0
-                        spk = world.dots[bi]
-                        push!(li_sig, spk.signal)
-                        # listener reaction is its acceleration level
-                        push!(li_reg, d.last_actions[A_ACCEL] > 0.5f0 ? 1 : 2)
-                    end
-                end
-            end
         end
-        m = lang_track(world)
-        push!(gens, g)
-        push!(sig_safe,   isnan(m[1]) ? 0f0 : m[1])
-        push!(sig_hungry, isnan(m[2]) ? 0f0 : m[2])
-        push!(sig_threat, isnan(m[3]) ? 0f0 : m[3])
-        push!(comm_vol, sum(d.comm_send for d in world.dots) / length(world.dots))
-
-        if g % 50 == 0
-            println("gen $g  sig safe=$(round(m[1], digits=2))  " *
-                    "hungry=$(round(m[2], digits=2))  " *
-                    "threat=$(round(m[3], digits=2))  " *
-                    "comm/dot=$(round(comm_vol[end], digits=2))")
+        by_state = Dict(state => Float32[] for state in 1:2)
+        for dot in world.dots
+            dot.alive || continue
+            push!(by_state[lang_context(dot, CFG)], dot.signal)
         end
-        next_generation!(world)
-        assign_states!(world)   # re-roll each dot's private situation
+        push!(safe_mean, isempty(by_state[1]) ? 0 : mean(by_state[1]))
+        push!(help_mean, isempty(by_state[2]) ? 0 : mean(by_state[2]))
+        push!(communication, sum(dot.comm_send for dot in world.dots) / length(world.dots))
+        generation_metrics!(world)
+        generation < N_GENS && next_generation!(world)
     end
-
-    # --- decode the vocabulary from the final-generation samples ----------
-    sp_MI  = mutual_info(sp_ctx, [bin_signal(s) for s in sp_sig])
-    li_MI  = mutual_info([bin_signal(s) for s in li_sig], li_reg)
-
-    # majority-vote decoder: each signal bin -> modal context
-    bin_ctx = Dict{Int, Dict{Int,Int}}()
-    for (c, s) in zip(sp_ctx, sp_sig)
-        b = bin_signal(s)
-        d = get!(bin_ctx, b, Dict{Int,Int}())
-        d[c] = get(d, c, 0) + 1
+    states = Int[]
+    signals = Float32[]
+    birth_ids = Int64[]
+    for dot in world.dots
+        dot.alive || continue
+        state = lang_context(dot, CFG)
+        state in (1, 2) || continue
+        push!(states, state)
+        push!(signals, dot.signal)
+        push!(birth_ids, dot.birth_id)
     end
-    modal = Dict{Int,Int}()
-    for (b, d) in bin_ctx
-        modal[b] = argmax(d)
-    end
-    decode_acc = isempty(sp_ctx) ? 0.0 :
-        count(sp_ctx[i] == get(modal, bin_signal(sp_sig[i]), 0) for i in eachindex(sp_ctx)) / length(sp_ctx)
-
-    # confusion: for each context, distribution of signal bins
-    nb = 8
-    conf = Dict(c => zeros(Int, nb) for c in (1, 2, 3))
-    for (c, s) in zip(sp_ctx, sp_sig)
-        conf[c][bin_signal(s)] += 1
-    end
-
-    return (gens=gens, sig_safe=sig_safe, sig_hungry=sig_hungry, sig_threat=sig_threat,
-            comm_vol=comm_vol, sp_MI=sp_MI, li_MI=li_MI, decode_acc=decode_acc,
-            conf=conf, n_sp=length(sp_ctx))
+    return (; seed, safe_mean, help_mean, communication, states, signals, birth_ids)
 end
 
-res = run_m4(cfg, N_GENS)
-gens = res.gens
+println("running M4 protocol $(SPEC.protocol_version) across $(length(SEEDS)) seeds")
+runs = [run_seed(seed) for seed in SEEDS]
+train_signals = vcat((run.signals for run in runs[1:end-1])...)
+train_states = vcat((run.states for run in runs[1:end-1])...)
+test_signals = runs[end].signals
+test_states = runs[end].states
+model = fit_threshold(train_signals, train_states)
+held_out_accuracy = accuracy(model, test_signals, test_states)
+chance_accuracy = max(count(==(1), test_states), count(==(2), test_states)) / length(test_states)
 
-println("vocabulary: speaker MI = $(round(res.sp_MI, digits=2)) bits, " *
-        "listener MI = $(round(res.li_MI, digits=2)) bits, " *
-        "decode accuracy = $(round(100*res.decode_acc, digits=0))%")
+seed_accuracy = Float64[]
+for run in runs
+    order = sortperm(run.birth_ids)
+    split = max(2, floor(Int, 0.7 * length(order)))
+    train = order[1:split]
+    test = order[(split + 1):end]
+    push!(seed_accuracy, accuracy(fit_threshold(run.signals[train], run.states[train]),
+                                  run.signals[test], run.states[test]))
+end
 
-# --- figure ------------------------------------------------------------
+mi_by_bins = Dict(count => Float64[] for count in (4, 8, 16))
+for run in runs, count in keys(mi_by_bins)
+    push!(mi_by_bins[count], mutual_information(
+        run.states, [signal_bin(signal, count) for signal in run.signals]; n_bins=count,
+    ))
+end
+
+permutation_rng = Xoshiro(444)
+permutation_null = Float64[]
+for _ in 1:200
+    labels = shuffle(permutation_rng, copy(test_states))
+    push!(permutation_null, mutual_information(
+        labels, [signal_bin(signal, 8) for signal in test_signals],
+    ))
+end
+held_out_mi = mutual_information(
+    test_states, [signal_bin(signal, 8) for signal in test_signals],
+)
+auc = roc_auc(test_signals, test_states)
+effect = standardized_effect(test_signals, test_states)
+
+println("held-out seed $(SEEDS[end]): accuracy=$(round(held_out_accuracy, digits=3)), " *
+        "chance=$(round(chance_accuracy, digits=3)), MI=$(round(held_out_mi, digits=3)) bits")
+println("label-permutation MI null: mean=$(round(mean(permutation_null), digits=3)), " *
+        "95%=$(round(quantile(permutation_null, 0.95), digits=3))")
+println("polarity-equivalent ROC-AUC=$(round(auc, digits=3)), effect size=$(round(effect, digits=3))")
+
+generations = 1:N_GENS
+safe_matrix = reduce(hcat, [run.safe_mean for run in runs])
+help_matrix = reduce(hcat, [run.help_mean for run in runs])
+communication_matrix = reduce(hcat, [run.communication for run in runs])
+
 set_theme!(; backgroundcolor=DOTS_BG,
            Axis=(; backgroundcolor=DOTS_AX_BG, xgridcolor=DOTS_BG, ygridcolor=DOTS_BG,
                   spinecolor=DOTS_INK, xtickcolor=DOTS_INK, ytickcolor=DOTS_INK,
                   xlabelcolor=DOTS_INK, ylabelcolor=DOTS_INK, titlecolor=DOTS_INK),
            textcolor=DOTS_INK)
-
 fig = Figure(; size=(1100, 820), figure_padding=18)
 
-ax1 = Axis(fig[1, 1]; title="the dots pick their words",
-           xlabel="generation", ylabel="mean broadcast value per hidden state")
-lines!(ax1, gens, res.sig_safe;   color=DOTS_FOOD, linewidth=2.5, label="safe -> ?")
-lines!(ax1, gens, res.sig_hungry; color=DOTS_TRAIT.aggression, linewidth=2.5, label="hungry -> ?")
-lines!(ax1, gens, res.sig_threat; color=DOTS_LAVA_CORE, linewidth=2.5, label="threatened -> ?")
+ax1 = Axis(fig[1, 1]; title="two-state broadcasts across seeds",
+           xlabel="generation", ylabel="mean broadcast")
+band!(ax1, generations, vec(minimum(safe_matrix; dims=2)), vec(maximum(safe_matrix; dims=2));
+      color=(DOTS_FOOD, 0.15))
+band!(ax1, generations, vec(minimum(help_matrix; dims=2)), vec(maximum(help_matrix; dims=2));
+      color=(DOTS_TRAIT.aggression, 0.15))
+lines!(ax1, generations, vec(mean(safe_matrix; dims=2)); color=DOTS_FOOD,
+       linewidth=2.5, label="safe")
+lines!(ax1, generations, vec(mean(help_matrix; dims=2)); color=DOTS_TRAIT.aggression,
+       linewidth=2.5, label="needs help")
 axislegend(ax1; position=:rb)
 
-ax2 = Axis(fig[1, 2]; title="how much they talk",
-           xlabel="generation", ylabel="communications per dot per gen")
-lines!(ax2, gens, res.comm_vol; color=DOTS_TRAIT.vision, linewidth=2.5)
-
-ax3 = Axis(fig[2, 1]; title="the final vocabulary (broadcast vs hidden state)",
-           xlabel="broadcast value", ylabel="hidden state",
-           yticks=(1:3, ["safe", "hungry", "threatened"]))
-col = Dict(1=>DOTS_FOOD, 2=>DOTS_TRAIT.aggression, 3=>DOTS_LAVA_CORE)
-for c in (1, 2, 3)
-    ys = fill(c, res.conf[c] |> sum)
-    xs = Float32[]
-    for b in 1:8
-        append!(xs, fill(-1 + 2*(b - 0.5)/8, res.conf[c][b]))
-    end
-    isempty(xs) && continue
-    scatter!(ax3, xs, ys; color=col[c], markersize=5, strokecolor=DOTS_BG, strokewidth=0.5)
+ax2 = Axis(fig[1, 2]; title="communication reward volume",
+           xlabel="generation", ylabel="communications per dot")
+for column in eachcol(communication_matrix)
+    lines!(ax2, generations, column; color=(DOTS_TRAIT.vision, 0.25), linewidth=1)
 end
+lines!(ax2, generations, vec(mean(communication_matrix; dims=2));
+       color=DOTS_TRAIT.vision, linewidth=2.5)
 
-summary = "speaker MI = $(round(res.sp_MI, digits=2)) bits   " *
-          "listener MI = $(round(res.li_MI, digits=2)) bits\n" *
-          "strangers decode the broadcast with $(round(100*res.decode_acc, digits=0))% accuracy " *
-          "($(res.n_sp) samples from the final generation)"
-ax4 = Axis(fig[2, 2]; title="did a shared language emerge?")
-text!(ax4, 0.5, 0.55; text=summary, align=(:center, :center),
-      space=:relative, fontsize=14, color=DOTS_INK)
-hidespines!(ax4); hidexdecorations!(ax4); hideydecorations!(ax4)
+ax3 = Axis(fig[2, 1]; title="held-out seed vocabulary",
+           xlabel="broadcast", ylabel="hidden state",
+           yticks=(1:2, [STATE_NAMES[1], STATE_NAMES[2]]))
+for state in 1:2
+    values = test_signals[test_states .== state]
+    scatter!(ax3, values, fill(state, length(values));
+             color=state == 1 ? DOTS_FOOD : DOTS_TRAIT.aggression,
+             markersize=6, strokewidth=0)
+end
+vlines!(ax3, [model.threshold]; color=DOTS_INK, linestyle=:dash)
 
+ax4 = Axis(fig[2, 2]; title="decoder and information checks",
+           xlabel="metric", ylabel="value", xticks=(1:5, ["accuracy", "chance", "AUC", "MI", "null MI"]))
+barplot!(ax4, 1:5, [held_out_accuracy, chance_accuracy, auc, held_out_mi,
+                     quantile(permutation_null, 0.95)];
+         color=[DOTS_FOOD, DOTS_INK, DOTS_TRAIT.vision, DOTS_TRAIT.speed, DOTS_LAVA_CORE])
+
+successes = count(>(chance_accuracy), seed_accuracy)
+accuracy_ci = bootstrap_ci(seed_accuracy)
+mi_ci = Dict(string(count) => bootstrap_ci(values) for (count, values) in mi_by_bins)
+summary = Dict(
+    "protocol_id" => SPEC.protocol_version,
+    "experiment_spec_hash" => spec_hash(SPEC),
+    "rng_type" => "Xoshiro",
+    "seeds" => SEEDS,
+    "held_out_seed" => SEEDS[end],
+    "held_out_accuracy" => held_out_accuracy,
+    "chance_accuracy" => chance_accuracy,
+    "seed_accuracy" => seed_accuracy,
+    "seed_accuracy_ci95" => Dict("lower" => accuracy_ci.lower, "upper" => accuracy_ci.upper),
+    "mutual_information_bits" => Dict(string(k) => v for (k, v) in mi_by_bins),
+    "mutual_information_ci95" => Dict(
+        k => Dict("lower" => v.lower, "upper" => v.upper) for (k, v) in mi_ci
+    ),
+    "held_out_mutual_information_bits" => held_out_mi,
+    "permutation_null_mean_bits" => mean(permutation_null),
+    "permutation_null_95th_bits" => quantile(permutation_null, 0.95),
+    "polarity_equivalent_roc_auc" => auc,
+    "standardized_effect" => effect,
+)
+open(joinpath(OUT_DIR, "language_summary.toml"), "w") do io
+    TOML.print(io, summary)
+end
 Label(fig[3, :];
-      text=res.sp_MI > 0.5 ?
-          "the dots agreed on a vocabulary: a broadcast reliably means a hidden state" :
-          "the dots babbled but no stable code formed",
+      text="held-out seed accuracy $(round(100 * held_out_accuracy, digits=1))% " *
+           "against $(round(100 * chance_accuracy, digits=1))% chance; " *
+           "$successes/$(length(SEEDS)) within-seed held-out decoders beat chance; " *
+           "seed bootstrap 95% CI $(round(accuracy_ci.lower, digits=3))-$(round(accuracy_ci.upper, digits=3))",
       color=DOTS_INK, fontsize=12, padding=(0, 0, 6, 0))
 
 save(joinpath(OUT_DIR, "language.png"), fig)
-println("  wrote evidence/language.png")
+println("wrote evidence/language.png with spec $(spec_hash(SPEC))")

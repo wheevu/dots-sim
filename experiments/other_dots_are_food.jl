@@ -3,19 +3,13 @@
 # us defining either. That is the entire point.
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 include("../viz/visualize.jl")
 
-cfg = default_config(;
-    n_dots = 200,
-    n_food = 40,
-    predation = true,
-    aggression_base = 0.5,
-    max_ticks = 300,
-)
+cfg = experiment_spec("ecology"; n_food=40, aggression_base=0.5).config
+SEED = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 
 println("dots-sim // other_dots_are_food")
 println("Oh no. Other dots are food now. Ecology, but accidental.")
-live_view(cfg; generations = 200)
+live_view(cfg; seed=SEED, generations=200)

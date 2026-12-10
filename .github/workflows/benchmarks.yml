@@ -1,0 +1,22 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  step-world:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Instantiate benchmark environment
+        run: julia --project=benchmarks -e 'using Pkg; Pkg.instantiate()'
+      - name: Run representative sizes
+        run: julia --project=benchmarks benchmarks/step_world.jl 200 1000 10000 | tee benchmark.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: step-world-benchmark
+          path: benchmark.toml

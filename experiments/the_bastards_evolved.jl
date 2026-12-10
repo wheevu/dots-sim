@@ -6,9 +6,8 @@
 #   julia --project=. experiments/the_bastards_evolved.jl
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Makie, GLMakie, Statistics
 include("../viz/theme.jl")
 
@@ -17,14 +16,17 @@ N_DOTS   = 150
 N_FOOD   = 60
 N_GENS   = 200
 OUT_DIR  = joinpath(@__DIR__, "evidence")
+SEED     = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 # ---------------------------------------------------------------------
 
 mkpath(OUT_DIR)
-cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD, max_ticks=300)
+spec = experiment_spec("food-only"; n_dots=N_DOTS, n_food=N_FOOD)
+cfg = spec.config
 
 println("running $N_GENS generations of tracked evolution...")
-world, h = run_tracked(cfg; generations=N_GENS, record_ticks=true,
-                       tick_gens=(1, N_GENS), tick_every=2)
+result, h = run_tracked(spec; seed=SEED, generations=N_GENS, record_ticks=true,
+                        tick_gens=(1, N_GENS), tick_every=2)
+world = result.world
 println("done. final best fitness = $(round(h.best[end], digits=2)), ",
         "final avg = $(round(h.avg[end], digits=2))")
 

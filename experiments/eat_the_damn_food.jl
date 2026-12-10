@@ -4,22 +4,13 @@
 # Just survive, reproduce, mutate, repeat.
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 include("../viz/visualize.jl")
 
-cfg = default_config(;
-    n_dots = 200,
-    n_food = 60,
-    moving_food = false,
-    lava = false,
-    predation = false,
-    sexual = false,
-    signals = false,
-    max_ticks = 300,
-)
+cfg = experiment_spec("food-only").config
+SEED = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 
 println("dots-sim // eat_the_damn_food")
 println("200 idiots. One task: eat the food. Let's see what survives.")
-live_view(cfg; generations = 200)
+live_view(cfg; seed=SEED, generations=200)

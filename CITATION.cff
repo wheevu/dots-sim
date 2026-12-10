@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+title: "dots-sim"
+message: "If this project contributes to your work, please cite it."
+type: software
+authors:
+  - family-names: Nguyenhuyvu
+    given-names: Huy Vu
+    affiliation: Independent
+version: 0.1.0
+date-released: 2026-08-31
+license: MIT
+repository-code: https://github.com/wheevu/dots-sim

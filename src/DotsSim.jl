@@ -3,6 +3,8 @@ module DotsSim
 using StaticArrays
 using Random
 using LinearAlgebra
+using SHA
+using Serialization
 
 # =====================================================================
 # Fixed brain geometry.
@@ -34,37 +36,36 @@ const A_EAT        = 4
 const A_ATTACK     = 5
 const A_SIGNAL     = 6
 
-# =====================================================================
-# Evolutionary hyperparameters shared by Brain.mutate and Genome.mutate.
-# Defined here (not in Genome.jl) so both layers can see it without
-# forward-reference problems.
-# =====================================================================
-struct EvoParams{T<:AbstractFloat}
-    weight_rate::T
-    weight_scale::T
-    trait_rate::T
-    trait_scale::T
-end
-function EvoParams{T}(; weight_rate=T(0.1), weight_scale=T(0.05),
-                        trait_rate=T(0.2), trait_scale=T(0.05)) where T
-    EvoParams{T}(weight_rate, weight_scale, trait_rate, trait_scale)
-end
-EvoParams(; kwargs...) = EvoParams{T_DEFAULT}(; kwargs...)
-EvoParams(::Type{T}) where {T} = EvoParams{T}()
-
+include("Config.jl")
 include("Brain.jl")
 include("Genome.jl")
 include("Dot.jl")
+include("Entities.jl")
 include("World.jl")
+include("Sensing.jl")
+include("Movement.jl")
+include("Feeding.jl")
+include("Predation.jl")
+include("Society.jl")
+include("Language.jl")
+include("Mortality.jl")
+include("Tracing.jl")
 include("Evolution.jl")
+include("Scenarios.jl")
 include("Simulation.jl")
 
 export Brain, Genome, Dot, World, Food, LavaPatch, Corpse, SimConfig, EvoParams,
+       ExperimentSpec, RunResult, GenerationResult, GenerationMetrics,
+       TickLedger, EatEvent, AttackEvent, KillEvent, SocialEvent,
+       CommunicationEvent, DeathEvent,
        think, mutate, crossover, random_brain, random_genome,
        make_dot, reset_dot!, TraceFrame,
-        create_world, step_world!, resolve_social!, resolve_language!, sense, act!, nearest_food,
-        drop_corpse!, lifespan_of, lang_context,
-        next_generation!, default_config, run_simulation, run_headless, run_tracked,
+       create_world, step_world!, resolve_social!, resolve_language!, sense, act!, nearest_food,
+       drop_corpse!, lifespan_of, lang_context, signal_source,
+       next_generation!, generation_metrics!, default_config, validate_config,
+       experiment_spec, spec_hash, spec_dictionary, environment_id, prepare_generation!, canonical_config,
+       run_simulation, run_headless, run_tracked, TICK_PHASES,
+       save_checkpoint, load_checkpoint, resume_simulation, run_seed_batch,
        IN_SENSORS, OUT_ACTIONS, HID_DEFAULT,
        S_FOOD_SIN, S_FOOD_COS, S_FOOD_DIST, S_ENEMY_SIN, S_ENEMY_COS,
        S_WALL_DIST, S_ENERGY, S_SIGNAL,

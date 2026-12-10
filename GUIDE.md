@@ -150,6 +150,7 @@ viz/             Makie environment and rendering
 trajectory/      Arrow schema v2 exporter, verifier, and tests
 research/        Julia descriptors, probes, retrieval, reports, and tests
 representation/  narrow PyTorch training and checkpoint boundary
+benchmarks/      BenchmarkTools harness for representative tick workloads
 docs/            architecture, protocol, and representation-study notes
 test/            core regression and replay tests
 ```

@@ -6,8 +6,8 @@
 #
 #   julia --project=. experiments/the_dots_discover_ecology.jl
 
-using Pkg; Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl"); using .DotsSim
+using Pkg; Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 using Random
 using Makie, GLMakie, Statistics
 include("../viz/theme.jl")
@@ -16,6 +16,7 @@ N_DOTS   = 200
 N_FOOD   = 120
 N_GENS   = 600
 OUT_DIR  = joinpath(@__DIR__, "evidence")
+SEED     = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 mkpath(OUT_DIR)
 
 # aggression starts at 0: nobody is born a killer, so carnivores must evolve.
@@ -23,13 +24,9 @@ mkpath(OUT_DIR)
 # pure grazing is the safe dominant strategy, while a minority of lineages can
 # still specialize as carnivores: they get energy from meat and persist as a
 # riskier niche instead of everyone killing everyone (a deathmatch).
-cfg = default_config(; n_dots=N_DOTS, n_food=N_FOOD, predation=true,
-                     aggression_base=0.0, kill_reward=1.8, kill_energy=1.0,
-                     attack_cost=0.01,
-                     max_ticks=300)
+cfg = experiment_spec("ecology"; n_dots=N_DOTS, n_food=N_FOOD).config
 
-rng = Xoshiro(12345)
-world = create_world(rng, cfg)
+world = create_world(SEED, cfg)
 
 kills_v   = Int[]
 food_v    = Int[]
@@ -64,7 +61,8 @@ for gen in 1:N_GENS
         k = lin_kills[lid]; f = get(lin_food, lid, 0)
         lin_meat[lid][gen] = (k + f) == 0 ? 0.0 : k / (k + f)
     end
-    next_generation!(world)
+    generation_metrics!(world)
+    gen < N_GENS && next_generation!(world)
     if gen % 100 == 0
         println("gen $gen  kills=$(kills_v[end])  alive=$(alive_v[end])  predators=$(pred_v[end])")
     end
@@ -136,7 +134,7 @@ ax4 = Axis(fig[2,2]; title="final-generation diet (0=grazer, 1=carnivore)",
            xgridcolor=RGBf(0.90,0.88,0.85), ygridcolor=RGBf(0.90,0.88,0.85))
 hist!(ax4, final_meat; bins=20, color=DOTS_TRAIT.aggression)
 
-Label(fig[3,1:2], "M1 ecology — " * diverge_txt; tellwidth=false,
+Label(fig[3,1:2], "M1 ecology - " * diverge_txt; tellwidth=false,
        color=DOTS_INK, fontsize=14, halign=:left)
 
 save(joinpath(OUT_DIR, "ecology.png"), fig)

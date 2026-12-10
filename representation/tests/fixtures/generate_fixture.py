@@ -68,13 +68,22 @@ def build_rows():
                     censored = False
 
                     cols["schema_version"].append(SCHEMA_VERSION)
+                    cols["dataset_protocol_version"].append("2")
+                    cols["protocol_id"].append("fixture-v2")
+                    cols["experiment_spec_hash"].append("fixture-spec-hash")
                     cols["trajectory_id"].append(tid)
                     cols["experiment"].append("fixture")
+                    cols["scenario_family"].append("fixture")
                     cols["environment_id"].append("env-0")
                     cols["seed"].append(seed)
                     cols["generation"].append(gen)
                     cols["lineage"].append(lineage)
                     cols["dot_id"].append(dot_id)
+                    cols["birth_id"].append(tid)
+                    cols["genome_id"].append(tid)
+                    cols["parent_a_id"].append(0)
+                    cols["parent_b_id"].append(0)
+                    cols["birth_generation"].append(gen)
                     cols["timestep"].append(gen * 1000 + step)
                     cols["trajectory_step"].append(step)
                     cols["is_trajectory_start"].append(is_start)
@@ -82,6 +91,8 @@ def build_rows():
                     cols["censored"].append(censored)
                     cols["alive"].append(alive)
                     cols["cause_of_death"].append(cause)
+                    cols["private_state"].append(0)
+                    cols["signal_source_birth_id"].append(0)
 
                     # sensors (plausible, bounded, finite)
                     cols["sensor_food_sin"].append(math.sin(step / 3.0))
@@ -100,6 +111,9 @@ def build_rows():
                     cols["action_eat"].append(0.4 if step % 2 == 0 else -0.4)
                     cols["action_attack"].append(0.2 * math.sin(step / 1.1))
                     cols["action_signal"].append(0.6 * math.sin(step / 1.9))
+                    cols["intent_eat"].append(step % 2 == 0)
+                    cols["intent_attack"].append(role in ("aggressor", "liar"))
+                    cols["intent_signal"].append(role in ("cooperator", "liar"))
 
                     # state
                     cols["position_x"].append(10.0 * math.sin(step / 4.0) + seed)
@@ -142,6 +156,7 @@ def build_rows():
                         cols["defection_interactions"].append(0)
                         cols["deception_interactions"].append(0)
                         cols["kills"].append(0)
+
                     elif role == "liar":
                         cols["attacks_attempted"].append(0)
                         cols["attacks_received"].append(0)
@@ -160,6 +175,13 @@ def build_rows():
                         cols["defection_interactions"].append(0)
                         cols["deception_interactions"].append(0)
                         cols["kills"].append(0)
+
+                    cols["punishment_interactions"].append(0)
+                    cols["deception_attempts"].append(1 if role == "liar" else 0)
+                    cols["successful_robberies"].append(1 if role == "liar" else 0)
+                    cols["social_opportunities"].append(
+                        1 if role in ("cooperator", "liar") else 0
+                    )
 
                     # nearby aggregates
                     cols["nearby_count"].append(2)

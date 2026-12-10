@@ -22,7 +22,13 @@ from typing import Dict, List, Optional, Sequence, Union
 import pyarrow as pa
 import pyarrow.ipc as ipc
 
-from .schema import SORT_KEYS
+from .schema import (
+    COLUMN_CATEGORY,
+    REQUIRED_COLUMNS,
+    SCHEMA_VERSION,
+    SORT_KEYS,
+    category_ok,
+)
 
 
 @dataclass
@@ -42,6 +48,24 @@ class DatasetBundle:
 def _read_arrow_file(path: str) -> pa.Table:
     with pa.memory_map(path, "r") as src:
         return ipc.open_file(src).read_all()
+
+
+def _validate_table_schema(table: pa.Table, source: str) -> None:
+    missing = [name for name in REQUIRED_COLUMNS if name not in table.column_names]
+    if missing:
+        raise ValueError(f"{source}: missing required columns: {', '.join(missing)}")
+    for name in REQUIRED_COLUMNS:
+        field = table.schema.field(name)
+        if not category_ok(field.type, COLUMN_CATEGORY[name]):
+            raise ValueError(
+                f"{source}: column {name!r} has type {field.type}, "
+                f"expected {COLUMN_CATEGORY[name]}"
+            )
+    versions = set(table.column("schema_version").to_pylist())
+    if versions != {SCHEMA_VERSION}:
+        raise ValueError(
+            f"{source}: schema_version must be {SCHEMA_VERSION!r}, got {sorted(versions)!r}"
+        )
 
 
 def _hash_bytes(b: bytes) -> str:
@@ -71,6 +95,8 @@ def load_dataset(source, *, validate_schema: bool = True) -> DatasetBundle:
         return source
     # Direct table pass-through.
     if isinstance(source, pa.Table):
+        if validate_schema:
+            _validate_table_schema(source, "<table>")
         fp = _table_fingerprint(source)
         return DatasetBundle(table=source, manifest=None, fingerprint=fp, files=["<table>"])
 
@@ -92,6 +118,11 @@ def load_dataset(source, *, validate_schema: bool = True) -> DatasetBundle:
 
             with open(manifest_path, "rb") as f:
                 manifest = tomllib.load(f)
+            if manifest.get("schema_version") != SCHEMA_VERSION:
+                raise ValueError(
+                    f"manifest schema_version must be {SCHEMA_VERSION!r}, "
+                    f"got {manifest.get('schema_version')!r}"
+                )
         arrow_files = sorted(
             glob.glob(os.path.join(source, "transitions", "*.arrow"))
         )
@@ -107,6 +138,7 @@ def load_dataset(source, *, validate_schema: bool = True) -> DatasetBundle:
     for p in paths:
         t = _read_arrow_file(p)
         if validate_schema:
+            _validate_table_schema(t, p)
             if base_schema is None:
                 base_schema = t.schema
             elif not base_schema.equals(t.schema, check_metadata=False):
@@ -116,6 +148,19 @@ def load_dataset(source, *, validate_schema: bool = True) -> DatasetBundle:
                 )
         tables.append(t)
         files.append(p)
+
+    if manifest is not None:
+        records = {record["path"]: record for record in manifest.get("files", [])}
+        root = str(source)
+        for path in files:
+            relative = os.path.relpath(path, root)
+            record = records.get(relative)
+            if record is None:
+                raise ValueError(f"manifest has no checksum record for {relative!r}")
+            with open(path, "rb") as file_handle:
+                digest = _hash_bytes(file_handle.read())
+            if digest != record.get("sha256"):
+                raise ValueError(f"checksum mismatch for {relative!r}")
 
     combined = tables[0] if len(tables) == 1 else pa.concat_tables(tables, promote=False)
     combined = combined.sort_by([(key, "ascending") for key in SORT_KEYS])

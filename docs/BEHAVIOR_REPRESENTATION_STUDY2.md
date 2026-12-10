@@ -9,6 +9,9 @@ The likely causes were insufficient evolutionary time, sparse repeated interacti
 
 ## Frozen protocol
 
+The counts in this section describe the historical Study 2 export recorded by its original source commit.
+They are retained for provenance and are not measurements of the current `society-v2` implementation.
+
 The committed matrix is `representation/configs/study2_matrix.toml`.
 It contains four legitimate Society parameter families: cooperation-favorable, neutral-mixed, defection-favorable, and high-interaction.
 Each family has four independent seeds, 20 generations, 32 dots, 20 food items, and 100 ticks per generation.
@@ -35,7 +38,8 @@ The deception question is now answerable by sample count, but the complete descr
 Machine-readable dataset evidence is in `docs/evidence/study2_summary.json`.
 Study 1 remains unchanged in `docs/BEHAVIOR_REPRESENTATION_STUDY.md`.
 The dataset paths used for this run were local scratch paths and are not committed as binary artifacts.
-The simulation semantics were not changed; only existing Society configuration knobs were varied.
+The historical export used the Society semantics present at its source commit.
+Current exports must record their source commit, dirty-tree hash, and experiment-spec hash before comparison.
 
 ## Julia-first consolidation
 

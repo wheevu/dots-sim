@@ -3,18 +3,13 @@
 # and interception trajectories.
 
 using Pkg
-Pkg.activate(joinpath(@__DIR__, ".."))
-include("../src/DotsSim.jl")
-using .DotsSim
+Pkg.activate(joinpath(@__DIR__, "..", "viz"))
+using DotsSim
 include("../viz/visualize.jl")
 
-cfg = default_config(;
-    n_dots = 200,
-    n_food = 60,
-    moving_food = true,
-    max_ticks = 300,
-)
+cfg = experiment_spec("moving-food").config
+SEED = isempty(ARGS) ? 12345 : parse(Int, first(ARGS))
 
 println("dots-sim // food_runs_away")
 println("The food learned to run. Now the dots need to intercept.")
-live_view(cfg; generations = 200)
+live_view(cfg; seed=SEED, generations=200)

@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "63acf26e2b5582e69267425a7f531ff29bd0105b"
+project_hash = "508da6f80e153ad32da5711677a7ce4239a25082"
 
 [[deps.ArgTools]]
 uuid = "0dad84c5-d112-42e6-8d28-ef12dabb789f"
@@ -81,6 +81,12 @@ version = "1.0.0"
 deps = ["Printf"]
 uuid = "ade2ca70-3891-5945-98fb-dc099432e06a"
 version = "1.11.0"
+
+[[deps.DotsSim]]
+deps = ["LinearAlgebra", "Random", "SHA", "Serialization", "StaticArrays"]
+path = ".."
+uuid = "d6a530d7-8967-420d-aa50-171ad4327e9f"
+version = "0.1.0"
 
 [[deps.Downloads]]
 deps = ["ArgTools", "FileWatching", "LibCURL", "NetworkOptions"]
@@ -331,12 +337,6 @@ version = "1.22.2"
 
     [deps.TimeZones.weakdeps]
     RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
-
-[[deps.TrajectoryCore]]
-deps = ["Arrow", "SHA", "StaticArrays", "TOML", "Tables", "Test"]
-path = "."
-uuid = "9cbaaf23-f335-4eaf-b6fe-495a8745eb68"
-version = "0.1.0"
 
 [[deps.TranscodingStreams]]
 git-tree-sha1 = "0c45878dcfdcfa8480052b6ab162cdd138781742"

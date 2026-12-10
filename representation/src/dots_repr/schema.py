@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pyarrow as pa
 
-SCHEMA_VERSION = "dots-repr-1"
+SCHEMA_VERSION = "dots-repr-2"
 
 # --------------------------------------------------------------------------- #
 # Required columns, grouped. Order here is the canonical column order.
@@ -22,13 +22,22 @@ SCHEMA_VERSION = "dots-repr-1"
 # Identity / metadata (never model inputs).
 METADATA_COLUMNS = [
     "schema_version",
+    "dataset_protocol_version",
+    "protocol_id",
+    "experiment_spec_hash",
     "trajectory_id",
     "experiment",
+    "scenario_family",
     "environment_id",
     "seed",
     "generation",
     "lineage",
     "dot_id",
+    "birth_id",
+    "genome_id",
+    "parent_a_id",
+    "parent_b_id",
+    "birth_generation",
     "timestep",
     "trajectory_step",
 ]
@@ -41,6 +50,8 @@ FLAG_COLUMNS = [
     "alive",
     "cause_of_death",
 ]
+
+PRIVATE_COLUMNS = ["private_state", "signal_source_birth_id"]
 
 # Sensors (model inputs).
 SENSOR_COLUMNS = [
@@ -63,6 +74,8 @@ ACTION_COLUMNS = [
     "action_attack",
     "action_signal",
 ]
+
+INTENT_COLUMNS = ["intent_eat", "intent_attack", "intent_signal"]
 
 # Continuous body state (never model inputs: absolute position, velocity, heading, age).
 # NOTE: ``energy`` is intentionally omitted here because it IS a model input.
@@ -98,6 +111,10 @@ EVENT_COLUMNS = [
     "cooperation_interactions",
     "defection_interactions",
     "deception_interactions",
+    "punishment_interactions",
+    "deception_attempts",
+    "successful_robberies",
+    "social_opportunities",
     "kills",
 ]
 
@@ -133,13 +150,24 @@ PRIMARY_FEATURE_COLUMNS = (
 # Explicit exclusions from model inputs.
 # --------------------------------------------------------------------------- #
 METADATA_EXCLUSIONS = [
+    "dataset_protocol_version",
+    "protocol_id",
+    "experiment_spec_hash",
     "experiment",
+    "scenario_family",
     "environment_id",
     "seed",
     "generation",
     "lineage",
     "dot_id",
     "trajectory_id",
+    "birth_id",
+    "genome_id",
+    "parent_a_id",
+    "parent_b_id",
+    "birth_generation",
+    "private_state",
+    "signal_source_birth_id",
 ]
 STATE_EXCLUSIONS = list(STATE_COLUMNS)
 GENOME_EXCLUSIONS = list(GENOME_COLUMNS)
@@ -168,8 +196,10 @@ TRAJECTORY_CONST_COLUMNS = [
 REQUIRED_COLUMNS = (
     METADATA_COLUMNS
     + FLAG_COLUMNS
+    + PRIVATE_COLUMNS
     + SENSOR_COLUMNS
     + ACTION_COLUMNS
+    + INTENT_COLUMNS
     + STATE_COLUMNS
     + [ENERGY_COLUMN, "age"]
     + GENOME_COLUMNS
@@ -201,14 +231,26 @@ INT_COLUMNS = [
     "generation",
     "lineage",
     "dot_id",
+    "birth_id",
+    "genome_id",
+    "parent_a_id",
+    "parent_b_id",
+    "birth_generation",
+    "private_state",
+    "signal_source_birth_id",
     "timestep",
     "trajectory_step",
     "cause_of_death",
     "age",
 ] + EVENT_COLUMNS + ["nearby_count", "nearby_social_count"]
 
-STRING_COLUMNS = ["schema_version", "experiment", "environment_id"]
-BOOL_COLUMNS = ["is_trajectory_start", "is_trajectory_end", "censored", "alive"]
+STRING_COLUMNS = [
+    "schema_version", "dataset_protocol_version", "protocol_id",
+    "experiment_spec_hash", "experiment", "scenario_family", "environment_id",
+]
+BOOL_COLUMNS = [
+    "is_trajectory_start", "is_trajectory_end", "censored", "alive",
+] + INTENT_COLUMNS
 
 # Category per required column (used for type compatibility checks).
 COLUMN_CATEGORY = {}
